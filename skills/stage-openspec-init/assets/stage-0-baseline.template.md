@@ -1,6 +1,6 @@
 # Stage 0 基线：{{PROJECT_NAME}}
 
-> 状态：draft，待评审。Stage 0 只记录真实起点和约束，不交付业务能力。
+> 状态：draft（状态真源见 `docs/stages/stage-0/status.json`）。Stage 0 只记录真实起点和约束，不交付业务能力。
 > 基线日期：{{DATE}}
 > 代码基线：{{COMMIT}}
 > 设计基线：`docs/architecture.md`（draft）
@@ -60,14 +60,16 @@
 | S0-AC-04 | 不再有 `openspec/templates/` 复制流程或本地 OpenSpec 包装脚本 | `git grep` |
 | S0-AC-05 | 文档链接可解析 | 链接检查 |
 | S0-AC-06 | 本轮不新增业务代码、不启动服务、不改真实数据 | `git diff` |
+| S0-AC-07 | 治理自检通过：`python3 scripts/governance/run_all.py --stage stage-0` 工具自检全 PASS，仓库现状 0 errors | 命令输出 |
+| S0-AC-08 | `docs/stages/stage-0/status.json` 存在，状态块由 `--sync` 生成且与真源一致 | `verify_stage_status.py --stage stage-0 --check-docs` |
 
 ## 5. 退出条件
 
-- S0-AC-01 至 S0-AC-06 有证据；
-- 当前 Stage brief 经负责人评审；
+- S0-AC-01 至 S0-AC-08 有证据；
+- 当前 Stage brief 已起草并由本人确认（单人档位不设评审人）；
 - 至少一个 change 通过 `openspec validate --all --strict`；
 - 文档同步清单已核对；
-- 负责人确认 Stage 0 退出。
+- 本人确认 Stage 0 退出。
 
 Stage 0 退出不等于 Stage 1 实施授权；代码、环境、真实数据和服务启动仍需单独确认。
 

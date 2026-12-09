@@ -18,13 +18,42 @@ This project separates the two concerns:
 
 | Layer | Question it answers | Artifact |
 |---|---|---|
-| Stage | What are we delivering, for whom, with what evidence, and who approves exit? | `docs/stages/stage-N-*-brief.md` + report |
+| Stage | What are we delivering, for whom, with what evidence, and what has to be true to exit? | `docs/stages/stage-N-*-brief.md` + report |
 | OpenSpec change | What behavior changes, and how do we verify it? | `openspec/changes/<change>/` |
 | Capability spec | What is true now? | `openspec/specs/<capability>/spec.md` |
 
 A Stage can contain several changes. A change can stand alone when it does not need a new program. **Change archive is not Stage exit.**
 
-A Stage with two or more changes also keeps a change map: dependency edges, wave batches with their rationale, directory and capability owners, and one recorded gate per wave. OpenSpec has no cross-change dependency model, so the map stays a repository planning document — it is not an OpenSpec artifact and does not restate behavior.
+A Stage with two or more changes also keeps a change map: dependency edges, wave batches with their rationale, which change owns each directory or capability, and one recorded gate per wave. In a change map, "owner" always means **the change that owns a path or capability**, never a person. OpenSpec has no cross-change dependency model, so the map stays a repository planning document — it is not an OpenSpec artifact and does not restate behavior.
+
+## Governance model: the solo developer profile
+
+The default profile is the **solo developer profile**: one developer works alone, and the generated documents name no owner, reviewer, approver, or signer. Almost everything that used to be a human sign-off is now a mechanical check.
+
+**Enforced mechanically**
+
+- **Mechanical classification.** `python3 scripts/governance/check_env_level.py` decides the operation level from the command, the environment, the target and the data. Development or test environment + synthetic data + no red line is **L1** and runs without asking.
+- **Single status source.** `docs/stages/<stage>/status.json` (schema `stage-status.v1`) is the only place Stage state lives. `python3 scripts/governance/generate_status_docs.py --stage <stage> --sync` regenerates the status file and injects a status block into the files listed in `generated_targets`, between the markers `<!-- BEGIN STATUS.GENERATED (<stage>) -->` and `<!-- END STATUS.GENERATED (<stage>) -->`. `python3 scripts/governance/verify_stage_status.py --stage <stage> --check-docs` fails when a document and the status source disagree.
+- **Evidence baseline.** `evidence_baseline.commit_sha` plus a clean working tree. `ci_run_id` is not required.
+- **One command.** `python3 scripts/governance/run_all.py --stage <stage> [--gate <gate-id>]` runs the tool self-checks, verifies the repository, regenerates the documents, and re-checks consistency. Tool self-checks are hard failures; repository findings are reported and only escalated with `--strict` or `CI=true`.
+- **Machine gates are recorded by the script.** Wave gates in a change map are mechanical records, not sign-offs.
+
+**Still stops for confirmation**
+
+- **Red lines are always L2 and always stop for confirmation:** production or pre-production, real data or real credentials, public exposure, disabling authentication, `GRANT`/`REVOKE`, new infrastructure, and irreversible operations.
+- **Two human confirmations per Stage:** at the start (G0) and at exit (E).
+
+**Never**
+
+- Never auto-approve a design, auto-archive a change, auto-commit, or declare a Stage exited.
+- Never delete assertions or broaden skips to pass a gate.
+
+**Change shape rules**
+
+- A deletion-only change and a creation change must not share one change (`*-cleanup`).
+- An upstream contract with status `UNSPECIFIED` must name a `successor_change`. A downstream Stage must not require an upstream change to be archived before it can start.
+
+The governance scripts ship as `skills/stage-openspec-init/assets/governance/` (`check_env_level.py`, `verify_stage_status.py`, `generate_status_docs.py`, `run_all.py`, and a `README.md`) and are copied into a target repository as `scripts/governance/`. The status and contract templates ship as `skills/stage-openspec-init/assets/stage-status.template.json` (copied to `docs/workflow/templates/stage-status.json`) and `skills/stage-openspec-init/assets/upstream-contract-freeze.template.md` (copied to `docs/workflow/templates/upstream-contract-freeze.md`).
 
 ## Included skills
 
@@ -32,7 +61,7 @@ A Stage with two or more changes also keeps a change map: dependency edges, wave
 |---|---|---|
 | [`stage-openspec-init`](skills/stage-openspec-init/SKILL.md) | Create a Stage + OpenSpec governance skeleton in a new or ungoverned repository; detect and guide OpenSpec installation | Write product code, approve a Stage, archive a change, or commit automatically |
 | [`stage-project-bootstrap`](skills/stage-project-bootstrap/SKILL.md) | Audit and minimally repair an existing governance layer whose docs, commands, or status have drifted | Create a new governance layer, bulk-create Stages, or implement features |
-| [`stage-change-workflow`](skills/stage-change-workflow/SKILL.md) | Classify work as Stage/change/Fast Track; create artifacts; admit changes into waves; run review, implementation, and archive gates | Auto-approve, auto-archive, auto-exit a Stage, or fake evidence |
+| [`stage-change-workflow`](skills/stage-change-workflow/SKILL.md) | Classify work as Stage/change/Fast Track; create artifacts; admit changes into waves; run the mechanical gates and the two human confirmations | Auto-approve, auto-archive, auto-exit a Stage, or fake evidence |
 
 `stage-openspec-init` is the entry point. The other two are the daily operators and the repair path.
 
@@ -41,6 +70,7 @@ A Stage with two or more changes also keeps a change map: dependency edges, wave
 - **Node.js >= 22.20.0** (the OpenSpec CLI engine requirement).
 - **OpenSpec 2.1.0**. The skills call `openspec new change`, `openspec instructions`, `openspec validate --all --strict`, and `openspec archive`; other versions may behave differently.
 - **git**. The skills read `git status`, require a clean-enough tree, and never commit without approval.
+- **Python 3** (standard library only) for the generated `scripts/governance/` self-checks.
 - An agent that can read files and run shell commands (Claude Code, Codex, or another coding agent).
 
 The init skill detects the toolchain first. If OpenSpec is missing, it gives an exact install command and waits for approval; it does not silently install, upgrade, or use `sudo`/`latest`.
@@ -115,7 +145,7 @@ First do a read-only audit, then show me:
 Do not write files until I confirm.
 ```
 
-Review the dry-run. After confirmation, the skill creates a minimal governance skeleton and one OpenSpec change. It stops before implementation.
+Review the dry-run. After confirmation, the skill creates a minimal governance skeleton and one OpenSpec change. It stops before implementation. The solo developer profile is the default; `Profile:` only selects how much governance is generated.
 
 Then implement the first change through the workflow:
 
@@ -124,6 +154,8 @@ Use stage-change-workflow to classify and plan the next slice.
 Read the current Stage brief and OpenSpec specs first.
 Do not write code until I approve the plan.
 ```
+
+After that, the daily command is `python3 scripts/governance/run_all.py --stage <stage>`; it records the machine gates and keeps the documents and `docs/stages/<stage>/status.json` in agreement.
 
 ### Existing repository
 
@@ -142,14 +174,23 @@ For the `standard` profile:
 AGENTS.md
 CLAUDE.md
 README.md                 # only a short workflow section
-docs/architecture.md       # draft, explicitly unapproved
+docs/architecture.md       # draft; unknowns stay open decisions
 docs/workflow/RUNBOOK.md
 docs/workflow/templates/stage-brief.md
 docs/workflow/templates/traceability.md
 docs/workflow/templates/change-map.md
+docs/workflow/templates/stage-status.json
+docs/workflow/templates/upstream-contract-freeze.md
 docs/stages/stage-0-baseline.md
 docs/stages/stage-1-<slice>-brief.md
 docs/stages/stage-1-<slice>-change-map.md  # when the Stage plans two or more changes
+docs/stages/<stage>/status.json             # the single Stage status source
+scripts/governance/
+  check_env_level.py
+  verify_stage_status.py
+  generate_status_docs.py
+  run_all.py
+  README.md
 openspec/config.yaml
 openspec/changes/<first-change>/
   proposal.md
@@ -159,7 +200,7 @@ openspec/changes/<first-change>/
   traceability.md
 ```
 
-`light` skips the Stage layer; `heavy` adds stricter evidence and resource-approval expectations. See [`references/profiles.md`](skills/stage-openspec-init/references/profiles.md).
+The profiles decide **how much governance is generated**, nothing else: `light` skips the Stage layer, `standard` adds the Stage layer and the status source, `heavy` adds stricter evidence expectations and an explicit environment/data table. The solo developer profile is the default. See [`references/profiles.md`](skills/stage-openspec-init/references/profiles.md).
 
 Templates are Chinese-first examples. The skill writes generated documents in the project's primary language; translate the template content or let the agent do it. OpenSpec structural headings and `SHALL`/`MUST` stay in English.
 
@@ -170,6 +211,8 @@ Templates are Chinese-first examples. The skill writes generated documents in th
 - No fake authentication, real-data evidence, thresholds, test results, or upstream success.
 - No `openspec/templates/` copy flow and no local wrapper script; use the official CLI.
 - No reading `.env` values, tokens, customer data, or unredacted samples.
+- No red line is ever downgraded to L1: production/pre-production, real data or real credentials, public exposure, disabling authentication, `GRANT`/`REVOKE`, new infrastructure, and irreversible operations always stop for confirmation.
+- No assertion is deleted and no skip is broadened to make a gate pass.
 - Unknowns become explicit open decisions, not invented facts.
 
 ## Repository layout
@@ -179,6 +222,7 @@ skills/
   stage-openspec-init/
     SKILL.md
     assets/            # template files copied into the target repo
+      governance/      # Python governance scripts copied to scripts/governance/
     references/        # toolchain and profile details
   stage-project-bootstrap/
     SKILL.md

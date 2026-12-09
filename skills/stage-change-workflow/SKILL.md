@@ -18,16 +18,18 @@ Decide the correct lane, create the required artifacts, enforce the two-level ga
 
 ## Guardrails
 
-- Read `AGENTS.md`, `docs/workflow/RUNBOOK.md`, `docs/architecture.md`, the current Stage brief and `openspec/config.yaml` before acting.
+- Read `AGENTS.md`, `docs/workflow/RUNBOOK.md`, `docs/architecture.md`, the current Stage brief, `docs/stages/<stage>/status.json` and `openspec/config.yaml` before acting.
 - Use the official CLI: `openspec new change`, `openspec instructions`, `openspec validate`, `openspec archive`.
 - For Stage/change lanes, verify `openspec --version` is 2.1.0 before planning. If it is missing or different, stop and point to `../stage-openspec-init/references/toolchain.md`; do not install or upgrade it from this skill.
 - Never recreate `openspec/templates/` or use the removed `scripts/openspec.sh`.
 - Never auto-approve a design, archive a change, mark a Stage complete, or claim production readiness.
 - Never fake auth, coordinates, thresholds, upstream success, test results or real-data evidence.
-- Do not start services, Docker, databases or production operations without explicit confirmation.
+- Do not start services, Docker, databases or production operations without explicit confirmation. Classify with `python3 scripts/governance/check_env_level.py` first; a red line (production/pre-production, real data or credentials, public exposure, disabled auth, `GRANT`/`REVOKE`, new infrastructure, irreversible) is always L2 and always stops for confirmation.
 - Do not edit code while the change is still in planning unless the user separately authorizes implementation.
-- When the current Stage plans two or more changes, read its change map before planning or implementing. A change from a later wave waits until the previous wave has a `pass` record in the map's gate section.
-- Respect directory and capability ownership from the map. Editing another change's directory or a shared file directly is a gate failure, not a shortcut.
+- Stage state has one source: `docs/stages/<stage>/status.json`. Regenerate document status blocks with `python3 scripts/governance/generate_status_docs.py --stage <stage> --sync`; never hand-edit a block and never keep a second status list.
+- Do not ask for or record an owner, reviewer, signer, deadline, SLA, WIP limit, CI run id or authorization envelope. Human confirmation happens twice per Stage: `G0` (start) and `E` (exit); wave gates are mechanical records.
+- When the current Stage plans two or more changes, read its change map before planning or implementing. A change from a later wave waits until the previous wave has a `pass` record in `status.json`.
+- Respect directory and capability ownership from the map: "owner" means the owning change, not a person. Editing another change's directory or a shared file directly is a gate failure, not a shortcut.
 
 ## Workflow
 
@@ -39,7 +41,7 @@ Decide the correct lane, create the required artifacts, enforce the two-level ga
 | OpenSpec change | Behavior change within an existing capability; new feature slice; behavior-changing bug | proposal + delta specs + design/tasks |
 | Fast Track | Behavior-preserving bug, style, config or docs; no API/permission/data semantics change | normal commit + verification |
 
-If the request touches auth, authorization, public API, data semantics, schema migration, security boundary or an approved Stage contract, prefer a change and request review. Do not silently expand scope.
+If the request touches auth, authorization, public API, data semantics, schema migration, security boundary or an approved Stage contract, prefer a change and ask the user to confirm it. Do not silently expand scope.
 
 #### Cross-Stage corrections
 
@@ -48,7 +50,7 @@ When a later Stage finds a defect in an earlier, already-exited Stage, classify 
 | Situation | Route | Reopen the old Stage? |
 |---|---|---|
 | The original AC is still correct; the implementation is wrong | Correction change; use `skip_specs: true` when the capability spec already states the behavior | No |
-| The original AC is wrong, incomplete, or unsafe | Stage amendment/correction brief with explicit owner approval, then a change with delta specs | Yes, or mark it corrective |
+| The original AC is wrong, incomplete, or unsafe | Stage amendment/correction brief confirmed by the user, then a change with delta specs | Yes, or mark it corrective |
 | The request is new behavior | Ordinary change under the current/next Stage | No |
 | Only docs, commands, or status drifted | `stage-project-bootstrap` repair or Fast Track | No |
 | The old exit evidence is invalid | Downgrade the Stage status, create a corrective plan, and re-run the exit gate | Yes |
@@ -60,13 +62,13 @@ Correction rules:
 - Add a failing regression test before the fix; verify the old AC plus the regression.
 - Do not rewrite archived change artifacts or make the old Stage report look correct in hindsight.
 - Keep `exited` only when the original exit evidence remains valid; otherwise update the roadmap and report the downgrade.
-- If the original AC is invalid, stop and get explicit owner/user approval before changing the contract.
+- If the original AC is invalid, stop and get explicit user confirmation before changing the contract.
 
 Correction checklist:
 
 - [ ] Origin Stage/AC/change/commit recorded.
 - [ ] Impact on current and later Stages analyzed.
-- [ ] Correction change vs Stage amendment chosen and approved.
+- [ ] Correction change vs Stage amendment chosen and confirmed by the user.
 - [ ] Regression test failed before the fix.
 - [ ] Delta spec or `skip_specs: true` justified.
 - [ ] Traceability maps the origin AC to new evidence.
@@ -82,29 +84,31 @@ git status --short --branch
 openspec --version
 openspec list
 openspec list --specs
+python3 scripts/governance/check_env_level.py --self-test
 ```
 
-Read the relevant Stage brief, change map (when the Stage has one), architecture section, current specs and any active change. Identify:
+Read the relevant Stage brief, change map (when the Stage has one), `docs/stages/<stage>/status.json`, the architecture section, current specs and any active change. Identify:
 
 - the Stage AC this work contributes to;
 - the capability that owns the behavior;
 - what is explicitly out of scope;
-- unresolved decisions that block implementation.
+- unresolved decisions that block implementation;
+- the gate state and evidence baseline recorded for the current wave.
 
-If the request conflicts with an approved Stage/AC, stop and surface the conflict before writing artifacts.
+If the request conflicts with a confirmed Stage/AC, stop and surface the conflict before writing artifacts.
 
 #### Wave admission
 
 A change may start only when all of these hold:
 
 - the change map has a row for it, with a `wave` and its `depends_on` names;
-- every predecessor name either appears in `openspec list --archived --json`, or its wave has a `pass` gate record in the map;
+- every predecessor name either appears in `openspec list --archived --json`, or its wave has a `pass` gate record in `status.json`;
 - its owned directories and capability path do not overlap another in-flight change;
 - the wave's entry condition is recorded (first wave needs no gate; later waves need the previous gate's `pass`).
 
 If the Stage plans two or more changes and the map is missing, create it from `docs/workflow/templates/change-map.md` before `openspec new change`; when the project has no local copy, adapt `../stage-openspec-init/assets/change-map.template.md`. Do not invent a second planning format for the project.
 
-A gate record states date, wave, gate, `pass`/`fail`, the commands and results, and who confirmed. No record means not passed.
+A gate is recorded in `docs/stages/<stage>/status.json` (`id`, `kind`, `state`, `evidence` with the commands and results), and its document block is regenerated with `generate_status_docs.py --stage <stage> --sync`. Machine gates are judged by `run_all.py --gate <id>`; only `G0` and `E` need human confirmation. No record means not passed.
 
 If `openspec --version` is missing or not 2.1.0, stop before `openspec list` and point to `../stage-openspec-init/references/toolchain.md`; do not install or upgrade from this skill.
 
@@ -116,6 +120,7 @@ Name the directory before creating it. OpenSpec does not validate names, so the 
 |---|---|---|
 | Capability/behavior change | `<domain>-<object>`, kebab-case, **no Stage prefix** | `quality-item-catalog`, `remote-quality-execution` |
 | Stage-only support change that creates no capability (environment, tooling, pure governance) | `stage-<n>-<purpose>` | `stage-1-dev-environment` |
+| Deletion-only change (removes behavior, data, routes or files) | `<domain>-<object>-cleanup`, separate from the creation change | `legacy-export-cleanup` |
 
 - The name describes the behavior boundary, not implementation details, class names, file paths, or AC IDs.
 - Stage ownership is recorded in the Stage brief change map, `traceability.md`, and the roadmap — not encoded in the directory name. A prefix would become misleading after a cross-Stage correction.
@@ -132,12 +137,12 @@ Complete artifacts in order:
 1. `proposal.md`: why now, what changes, out of scope, capabilities, impact. For a correction, include the origin Stage/AC/change/commit.
 2. `specs/<capability>/spec.md`: `## ADDED/MODIFIED/REMOVED Requirements`; each requirement uses SHALL/MUST and has at least one WHEN/THEN scenario.
 3. `design.md`: only when there are cross-cutting, data, interface, dependency or migration decisions. Record alternatives, trade-offs, risks, migration/rollback.
-4. `tasks.md`: grouped, independently verifiable tasks; each states its verification.
+4. `tasks.md`: grouped, independently verifiable tasks; each states its verification. No owner, deadline or SLA columns.
 5. `traceability.md`: Stage AC → requirement/scenario → planned evidence; mark everything unverified until evidence exists.
 
 Keep requirements behavioral. Do not put class names, file paths, internal algorithms or Stage AC IDs into permanent capability names.
 
-### 4. Review gate
+### 4. Confirmation gate
 
 Before implementation, present:
 
@@ -148,7 +153,7 @@ Before implementation, present:
 - what is not included;
 - validation results.
 
-Wait for explicit authorization. “Artifacts exist” is not authorization to implement.
+Wait for explicit user confirmation. "Artifacts exist" is not authorization to implement. There is no reviewer or signer to collect: the user confirms `G0` (Stage start) once, and `E` (Stage exit) later.
 
 ### 5. Implementation gate
 
@@ -159,8 +164,8 @@ When authorized:
 - cover success, invalid input and key rejection paths;
 - keep real data, synthetic fixtures and local tests separate;
 - do not delete assertions or broaden skips to pass a gate;
-- send shared-file edits (dependency manifests, lockfiles, aggregate config, deploy manifests) to their owner in the map instead of editing them here;
-- when the wave gate passes, record the gate in the map with commands, results and reviewer before starting the next wave.
+- send shared-file edits (dependency manifests, lockfiles, aggregate config, deploy manifests) to the change that owns them in the map instead of editing them here;
+- when the wave gate passes, record the gate in `status.json` with the commands and results, regenerate the status block, and only then start the next wave.
 
 If implementation reveals a spec conflict, stop the affected part and revise the spec before continuing.
 
@@ -171,6 +176,7 @@ Before archiving:
 ```bash
 openspec validate --all --strict
 openspec status --change <change-name>
+python3 scripts/governance/run_all.py --stage <stage>
 ```
 
 Check:
@@ -178,11 +184,12 @@ Check:
 - every task is complete or explicitly deferred with a reason;
 - traceability has evidence, not just links;
 - real-data ACs are either evidenced or marked not passed;
-- deviations and residual risks are recorded;
+- deviations and residual risks are recorded in `status.json`;
 - for a correction, the correction report and roadmap post-exit note are ready;
 - the change map's archive mode allows archiving now, and its recorded order puts this change next;
 - two changes writing the same capability archive one at a time, with `openspec validate --all --strict` between them;
-- main spec updates and document links are ready.
+- main spec updates and document links are ready;
+- `run_all.py --stage <stage>` reports all tool self-checks passing with zero repository errors, and `status.json` plus the generated blocks reflect this change (update, then `generate_status_docs.py --stage <stage> --sync`).
 
 Then ask for confirmation before:
 
@@ -190,7 +197,7 @@ Then ask for confirmation before:
 openspec archive <change-name>
 ```
 
-Archiving a change is not Stage exit. Stage exit still needs all required changes archived, Stage AC evidence, the Stage report, document sync and user confirmation.
+After archiving, update `status.json` (change state, gates, evidence baseline) and regenerate the blocks. Archiving a change is not Stage exit. Stage exit still needs all required changes archived, Stage AC evidence, the Stage report, document sync and user confirmation.
 
 ### 7. Output format
 
@@ -202,6 +209,7 @@ Why: ...
 Stage AC: ...
 Artifacts: ...
 Validation: ...
+Governance: run_all.py self-checks <n>/n PASS, repository errors <n>
 Open decisions: ...
 Next action: ...
 ```

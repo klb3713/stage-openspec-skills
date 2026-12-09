@@ -1,10 +1,9 @@
 # Stage {{STAGE_NUMBER}} Brief：{{STAGE_TITLE}}
 
-> 状态：draft
 > 日期：{{DATE}}
 > 设计依据：`docs/architecture.md`（draft）
 > 首个变更：`openspec/changes/{{FIRST_CHANGE}}/proposal.md`
-> 负责人：{{OWNER}}
+> 状态与门禁：`docs/stages/stage-{{STAGE_NUMBER}}/status.json`（唯一真源，本文件不重复写状态）
 
 ## 1. 目的
 
@@ -29,6 +28,16 @@
 | {{PRECONDITION_1}} | {{PRECONDITION_DETAIL_1}} | {{PRECONDITION_FALLBACK_1}} |
 | {{PRECONDITION_2}} | {{PRECONDITION_DETAIL_2}} | {{PRECONDITION_FALLBACK_2}} |
 
+### 2.4 上游契约
+
+本 Stage 依赖的上游能力及其契约状态；`UNSPECIFIED` 必须写 `successor_change`，否则治理自检失败。下游不得以“上游 change 已归档”作为启动前置。
+
+| 上游 capability | 契约状态 | successor_change | 说明 |
+| --- | --- | --- | --- |
+| `{{UPSTREAM_CAPABILITY_1}}` | {{UPSTREAM_STATUS_1}} | {{UPSTREAM_SUCCESSOR_1}} | {{UPSTREAM_NOTE_1}} |
+
+契约冻结单模板：`docs/workflow/templates/upstream-contract-freeze.md`。
+
 ## 3. 领域与架构约束
 
 - {{CONSTRAINT_1}}
@@ -37,11 +46,13 @@
 
 ## 4. 变更清单
 
-> 依赖、波次、目录与 capability 归属、门禁和归档顺序见 `docs/stages/stage-{{STAGE_NUMBER}}-<slice>-change-map.md`；Stage 计划两个以上 change 时该文件必须存在。本表只记录范围状态。
+> 依赖、波次、目录与 capability 归属、门禁和归档顺序见 `docs/stages/stage-{{STAGE_NUMBER}}-<slice>-change-map.md`；Stage 计划两个以上 change 时该文件必须存在。本表只记录范围，不记录状态：状态看 `docs/stages/stage-{{STAGE_NUMBER}}/status.json`。
+>
+> 删除面与新建面不写进同一个 change；只做删除的 change 单独命名为 `*-cleanup`。
 
-| 变更 | 能力 | 状态 | 说明 |
-| --- | --- | --- | --- |
-| `{{FIRST_CHANGE}}` | `{{CAPABILITY_1}}` | proposed | {{CHANGE_DESCRIPTION_1}} |
+| 变更 | 能力 | 说明 |
+| --- | --- | --- |
+| `{{FIRST_CHANGE}}` | `{{CAPABILITY_1}}` | {{CHANGE_DESCRIPTION_1}} |
 
 ## 5. 验收条件
 
@@ -62,11 +73,16 @@
 1. 所有必需 changes 已归档；
 2. 所有 AC 有可复核证据；
 3. `openspec validate --all --strict` 通过；
-4. Stage 报告记录环境、命令、偏差、遗留；
-5. 文档同步完成；
-6. 负责人确认退出。
+4. `python3 scripts/governance/run_all.py --stage stage-{{STAGE_NUMBER}} --gate E` 治理自检 0 errors；
+5. Stage 报告记录环境、命令、偏差、遗留；
+6. 文档同步完成（`status.json` 已 `--sync`，状态块与真源一致）；
+7. 本人确认退出（单人档位不设评审人或签字人）。
+
+退出由本人确认，不由脚本自动宣布；change 归档不等于 Stage 退出。
 
 ## 8. 开放决策
+
+> 本表只列未决问题；已决决策、转出项和偏差记在 `docs/stages/stage-{{STAGE_NUMBER}}/status.json`。不要求负责人、期限或到期动作。
 
 | 编号 | 问题 | 影响 | 处理 |
 | --- | --- | --- | --- |
@@ -76,4 +92,5 @@
 
 - `docs/architecture.md`
 - `docs/workflow/RUNBOOK.md`
+- `docs/stages/stage-{{STAGE_NUMBER}}/status.json`
 - `openspec/changes/{{FIRST_CHANGE}}/proposal.md`

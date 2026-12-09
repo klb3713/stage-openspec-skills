@@ -73,7 +73,10 @@ ls
 node --version
 npm --version
 openspec --version
+python3 --version
 ```
+
+`python3` must be 3.9 or newer for the governance scripts (standard library only, no packages to install).
 
 Check whether these exist and are coherent:
 
@@ -97,21 +100,23 @@ If `openspec` was just initialized, its starter `config.yaml` may already exist.
 
 Ask in batches, not as an interrogation. Prefer concrete choices and sensible defaults. Stop if a high-risk decision is unknown; record it instead of guessing.
 
-1. **Identity**: project name, one-sentence domain, primary users, owner/reviewer.
+1. **Identity**: project name, one-sentence domain, primary users. Do not ask for an owner, reviewer or approver: the solo profile has no named roles.
 2. **Truth sources**: existing architecture/design docs; if none, the 3–5 components and constraints the user already knows.
 3. **Stack and commands**: install, dev, test, lint, build; what is real today.
 4. **Risk profile**: prototype/internal tool, normal product, or security/compliance-heavy.
 5. **First vertical slice**: one user-visible outcome that can be demonstrated end to end; explicit non-goals.
 6. **Constraints**: auth/authorization, data classification, environments, forbidden operations, real-data policy.
-7. **Language and team**: document language, who approves, who reviews, maximum active changes (default 1–3).
+7. **Language and shape**: document language; which profile fits; whether the Stage will plan two or more changes (then a change map is required). Do not ask for approval roles, deadlines or a maximum number of active changes.
 
 ### 3. Choose a profile
 
 | Profile | Use when | Generated governance |
 |---|---|---|
-| `light` | Prototype, internal tool, single owner | `AGENTS.md`, `CLAUDE.md`, `RUNBOOK.md`, `config.yaml`, one change; no Stage docs |
-| `standard` | Normal product, 2–5 people | light + Stage 0 baseline + current Stage brief + traceability |
-| `heavy` | Security/compliance, multiple teams, production gates | standard + stricter evidence/report templates and explicit resource approvals |
+| `light` | Prototype, internal tool | `AGENTS.md`, `CLAUDE.md`, `RUNBOOK.md`, `config.yaml`, one change, the classification script; no Stage docs, no status source |
+| `standard` (default) | A product that needs a Stage layer | light + Stage 0 baseline + current Stage brief + traceability + `status.json` + all governance scripts and templates |
+| `heavy` | Security/compliance, production infrastructure | standard + stricter evidence layers, an environment/data boundary table and a report path |
+
+The profiles differ only in how much governance is generated. All of them run on the solo developer profile: no owner, reviewer, signer, deadline, SLA, WIP limit, CI run id or authorization envelope is asked for or generated. See `references/profiles.md`.
 
 Default to `standard` unless the interview clearly points elsewhere. Do not copy a large historical Stage backlog into a new project.
 
@@ -137,12 +142,17 @@ Use templates from `assets/` and replace every `{{PLACEHOLDER}}`. Do not leave a
 3. `CLAUDE.md` — create it as a relative symlink to `AGENTS.md` (`ln -s AGENTS.md CLAUDE.md`, run from the project root) so Claude Code reads the single source of truth and other agents keep reading `AGENTS.md` directly. Do not write a full copy. If symlink creation fails (e.g. Windows without developer/admin mode, or a filesystem that does not support symlinks), fall back to `assets/CLAUDE.template.md`: copy it to `CLAUDE.md` (it is a thin `@AGENTS.md` import shim). Never duplicate rules in `CLAUDE.md`.
 4. `docs/workflow/RUNBOOK.md` — two-level model, profiles, lifecycles, gates, service start/stop grading (§7.1), commands, common errors.
 5. `docs/workflow/templates/stage-brief.md`, `traceability.md`, and `change-map.md` — project-local templates.
-6. `docs/architecture.md` — if missing, create a clearly marked draft from the interview; list unknowns as open questions. Never present it as approved.
-7. `docs/stages/stage-0-baseline.md` — standard/heavy only; current facts, what is missing, Stage 0 acceptance and exit conditions.
-8. `docs/stages/stage-1-<slice>-brief.md` — standard/heavy only; behavior-free scope, AC, non-goals, exit conditions.
-9. `docs/stages/stage-1-<slice>-change-map.md` — only when the Stage plans two or more changes; otherwise the brief change list is enough and the map is created when a second change is proposed. Record `depends_on`, wave membership, owned directories, shared-file owners, per-wave gates and the archive mode. It is a plan, not an OpenSpec artifact: never put it under `openspec/`.
-10. `README.md` — add a short "开发流程" section linking AGENTS/RUNBOOK/Stage/OpenSpec. Do not rewrite the whole README.
-11. First OpenSpec change:
+6. `docs/workflow/templates/stage-status.json` and `docs/workflow/templates/upstream-contract-freeze.md` — standard/heavy only; copied from `assets/stage-status.template.json` and `assets/upstream-contract-freeze.template.md`.
+7. `scripts/governance/` — copy `assets/governance/check_env_level.py`, `verify_stage_status.py`, `generate_status_docs.py`, `run_all.py` and `README.md` (standard/heavy; light copies `check_env_level.py` only). Keep the relative layout `scripts/governance/` so the default `--root` (two levels above the script) resolves to the repository root. Do not edit the scripts; they are generic and standard-library only.
+8. `docs/architecture.md` — if missing, create a clearly marked draft from the interview; list unknowns as open questions. Never present it as approved.
+9. `docs/stages/stage-0-baseline.md` — standard/heavy only; current facts, what is missing, Stage 0 acceptance and exit conditions.
+10. `docs/stages/stage-1-<slice>-brief.md` — standard/heavy only; behavior-free scope, AC, non-goals, exit conditions, upstream contracts.
+11. `docs/stages/stage-1-<slice>-change-map.md` — only when the Stage plans two or more changes; otherwise the brief change list is enough and the map is created when a second change is proposed. Record `depends_on`, wave membership, owned directories, shared-file owners, per-wave gates and the archive mode. It is a plan, not an OpenSpec artifact: never put it under `openspec/`.
+12. `docs/stages/stage-1/status.json` — standard/heavy only; the single state source for the current Stage. Copy `assets/stage-status.template.json`, replace every placeholder, set `stage` to the directory name (`stage-1`), keep `schema_version` at `stage-status.v1`, and list `generated_targets` as repository-root-relative paths. A gate `kind` is `machine` or `human`; a machine gate must not carry a `signer`; the human gates are `G0` (start) and `E` (exit).
+13. `README.md` — add a short "开发流程" section linking AGENTS/RUNBOOK/Stage/OpenSpec. Do not rewrite the whole README. When the README is a `generated_targets` entry, insert exactly one marker pair where the status block belongs:
+    `<!-- BEGIN STATUS.GENERATED (stage-1) -->` … `<!-- END STATUS.GENERATED (stage-1) -->`
+    The same marker pair is required in every other `generated_targets` file before `--sync` runs; the generator refuses to insert markers silently.
+14. First OpenSpec change:
 
 ```bash
 openspec new change <change-name>
@@ -167,6 +177,17 @@ openspec status --change <change-name>
 git diff --check
 ```
 
+Standard/heavy profiles also run the governance checks (light runs only the first):
+
+```bash
+python3 scripts/governance/check_env_level.py --self-test
+python3 scripts/governance/generate_status_docs.py --stage stage-1 --sync
+python3 scripts/governance/run_all.py --stage stage-1
+python3 scripts/governance/verify_stage_status.py --stage stage-1 --check-docs
+```
+
+`run_all.py` must report all tool self-checks passing and zero repository errors; `--check-docs` must report no `DOC_*` drift. A `--gate` run additionally asserts the evidence baseline (`commit_sha` bound, clean working tree) and is expected to fail while the tree is still uncommitted — that is a real finding, not a bug.
+
 Also check:
 
 ```bash
@@ -180,7 +201,9 @@ grep -RIn --exclude-dir=.git --exclude-dir=node_modules '{{' AGENTS.md CLAUDE.md
 - when generated, the change map lists every planned change exactly once, gives each a wave, and its graph matches `depends_on`; no change depends on another change in the same wave;
 - every requirement has at least one scenario;
 - no secrets, real customer data, fake evidence, or fake test results;
-- generated docs do not claim implementation or approval.
+- generated docs do not claim implementation or approval;
+- no generated document asks for an owner, reviewer, signer, deadline, SLA, WIP limit, CI run id or authorization envelope;
+- `docs/stages/stage-1/status.json` exists, its `stage` field equals the directory name, every `generated_targets` file has exactly one marker pair, and the status block matches the source byte for byte.
 
 If validation fails, report the exact failure. Do not call the initialization complete.
 
@@ -194,15 +217,16 @@ Profile: light | standard | heavy
 Toolchain: OpenSpec 2.1.0; Node <version>; global | project-local
 Created/modified: ...
 Validation: ...
+Governance: run_all.py self-checks <n>/n PASS, repository errors <n>
 Open decisions: ...
 Next action: ...
 ```
 
 State clearly:
 
-- what is draft vs approved;
+- what is draft vs confirmed;
 - what is not implemented;
-- who must review the Stage/change;
+- what the user must confirm next: G0 (Stage start) now, E (Stage exit) later — there is no reviewer or signer;
 - that Stage 1 implementation needs separate authorization.
 
 ## Definition of done (closed loop)
@@ -217,6 +241,8 @@ Initialization is complete only when all of these are true:
 - generated docs have no unresolved placeholders, broken local links, fake evidence, or claims of implementation/approval;
 - the change map, when generated, covers every planned change with `depends_on`, wave, owned directories, a gate per wave with an evidence location, and an archive mode;
 - `git diff --check` passes, and the user has seen the file list and validation results;
+- standard/heavy: `scripts/governance/` is installed, `run_all.py --stage stage-1` reports all tool self-checks passing with zero repository errors, and `verify_stage_status.py --stage stage-1 --check-docs` reports no drift;
+- no generated file requires an owner, reviewer, signer, deadline, SLA, WIP limit, CI run id or authorization envelope;
 - remaining install/approval actions are explicitly listed in the handoff.
 
 If any item is missing, report the initialization as incomplete, not as done.
@@ -225,22 +251,24 @@ This definition closes the **governance/planning skeleton**, not product deliver
 
 ## Artifact rules
 
-- Stage brief: scope, AC, non-goals, constraints, change list, exit conditions. No behavior requirements.
-- Change map: `depends_on` edges, wave membership with the batching rationale, directory and capability owners, one gate per wave with evidence, merge/archive order. No behavior requirements either.
+- Stage brief: scope, AC, non-goals, constraints, upstream contracts, change list, exit conditions. No behavior requirements, no status (status lives in `status.json`).
+- Stage status source: `docs/stages/<stage>/status.json`, schema `stage-status.v1`; the directory name equals the `stage` field; `generated_targets` are repository-root-relative; document status blocks are generated, never hand-written.
+- Change map: `depends_on` edges, wave membership with the batching rationale, directory and capability owners (the owning change, not a person), one gate per wave with its mechanical check and evidence location, merge/archive order. No behavior requirements either.
 - Change proposal: why now, what changes, out of scope, capabilities, impact.
 - Delta specs: `## ADDED/MODIFIED/REMOVED Requirements`; one observable behavior per requirement; SHALL/MUST; at least one `#### Scenario` with WHEN/THEN.
-- `tasks.md`: grouped, independently verifiable tasks; each states its verification.
+- `tasks.md`: grouped, independently verifiable tasks; each states its verification. No owner, deadline or SLA columns.
 - `traceability.md`: Stage AC → requirement/scenario → planned evidence; everything starts unverified.
 - Do not put Stage AC IDs into long-lived capability names or requirement headings.
 - New capabilities need a `## Purpose` of at least 50 characters.
 - Zero delta is allowed only for behavior-preserving work, with `skip_specs: true` and a reason.
+- A deletion-only change is separate from a creation change (`*-cleanup`).
+- An upstream contract with state `UNSPECIFIED` needs a `successor_change`; a downstream Stage never requires an upstream archive before it may start.
 
 ## Stop conditions
 
 Stop and ask before continuing when:
 
 - the repository has unrelated uncommitted changes;
-- the owner/reviewer is unknown;
 - auth, data classification, or production boundary is unknown for a slice that needs it;
 - the first slice is too large to demonstrate end to end;
 - an existing open change conflicts with the proposed Stage;
@@ -261,5 +289,12 @@ Stop and ask before continuing when:
 - `assets/stage-brief.template.md`
 - `assets/change-map.template.md`
 - `assets/traceability.template.md`
+- `assets/stage-status.template.json`
+- `assets/upstream-contract-freeze.template.md`
+- `assets/governance/check_env_level.py`
+- `assets/governance/verify_stage_status.py`
+- `assets/governance/generate_status_docs.py`
+- `assets/governance/run_all.py`
+- `assets/governance/README.md`
 - `references/profiles.md`
 - `references/toolchain.md`

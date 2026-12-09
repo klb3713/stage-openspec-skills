@@ -20,6 +20,13 @@ const requiredFiles = {
     "assets/stage-brief.template.md",
     "assets/change-map.template.md",
     "assets/traceability.template.md",
+    "assets/stage-status.template.json",
+    "assets/upstream-contract-freeze.template.md",
+    "assets/governance/README.md",
+    "assets/governance/check_env_level.py",
+    "assets/governance/verify_stage_status.py",
+    "assets/governance/generate_status_docs.py",
+    "assets/governance/run_all.py",
     "references/profiles.md",
     "references/toolchain.md",
   ],
@@ -36,6 +43,7 @@ const textExtensions = new Set([
   ".js",
   ".ts",
   ".txt",
+  ".py",
 ]);
 
 const forbiddenStrings = [

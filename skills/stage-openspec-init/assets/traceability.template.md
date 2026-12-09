@@ -13,9 +13,11 @@
 
 ## 2. 未覆盖与偏差
 
-| 项 | 原因 | 处理 | 负责人 |
-| --- | --- | --- | --- |
-| {{GAP_1}} | {{GAP_REASON_1}} | {{GAP_ACTION_1}} | {{GAP_OWNER_1}} |
+> 偏差同步记入 `docs/stages/<stage>/status.json` 的 `deviations`；本表只记录追溯层的缺口。无需负责人、期限或到期动作。
+
+| 项 | 原因 | 处理 |
+| --- | --- | --- |
+| {{GAP_1}} | {{GAP_REASON_1}} | {{GAP_ACTION_1}} |
 
 ## 3. 证据索引
 
@@ -29,4 +31,4 @@
 - [ ] 所有 Stage AC 有映射或明确偏差；
 - [ ] 证据可复核，真实/合成数据分开；
 - [ ] `openspec validate --all --strict` 通过；
-- [ ] 主规格归档后已核对。
+- [ ] 归档后已更新 `docs/stages/<stage>/status.json` 并 `--sync`，主规格已核对。
