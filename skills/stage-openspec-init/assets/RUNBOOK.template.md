@@ -1,94 +1,70 @@
 # {{PROJECT_NAME}} 工作流 RUNBOOK
 
-> 状态：draft。本人确认一次即生效；单人开发档位不设负责人、评审人或签字人。
+> 状态：draft。本人确认一次即生效。
 > 本文件说明 Stage 与 OpenSpec 怎么配合；规则真源是 `AGENTS.md` 和 `openspec/config.yaml`。
 > 最后更新：{{DATE}}
 
 ## 1. 文档职责
 
-职责划分与真源表见 `AGENTS.md` §1。本文件只写操作步骤、门禁与常见错误；一份事实只维护一个地方，其他文档用链接引用。阶段状态只维护在 `docs/stages/<stage>/status.json`（见 §10）。
+职责划分与真源表见 `AGENTS.md` §1。本文件只写操作步骤、确认点与常见错误；一份事实只维护一个地方，其他文档用链接引用。本仓库不维护阶段状态文件，也不跑门禁脚本。
 
-## 2. 两级模型
+## 2. 车道
 
-```text
-Stage（治理单元）
-├── change A（行为单元） → archive → openspec/specs/
-├── change B（行为单元）
-└── Stage 报告 / AC 证据 / 文档同步 / 本人确认（退出）
-```
+| 车道 | 适用 | 产物 | 停点 |
+| --- | --- | --- | --- |
+| Fast Track | 行为不变：风格、文档、配置、行为等价的 bug 修复 | 普通提交 + 验证 | 无 |
+| light-change（默认） | 一个能力、一个行为边界，没有重叠的在途 change，没有新的安全/数据边界 | `proposal.md` + delta spec（或 `skip_specs: true`）+ `tasks.md`；`design.md` 按需 | 归档前确认一次 |
+| Stage-lite | 一次交付需要 ≥2 个 change、跨域或跨能力、新增安全/数据/公共 API 边界、跨会话 | 一页 Stage brief + 每个 change 用 light 产物；迷你 change map 仅在重叠或并行时 | G0（brief）与 E（退出） |
 
-- **Stage**：一段时间内的交付范围、授权、跨域协调、资源/环境准入、AC、证据和退出。
-- **change**：一次可观察行为变化；归档后更新主规格。
-- **Fast Track**：行为不变的小修；不建 change。
+- **change**：一次可观察行为变化；归档后更新 `openspec/specs/`。
+- **Stage-lite**：一次交付的范围、AC 与退出条件，只有一页 brief。
+- 单个 change 不建 Stage；change 归档不等于交付退出。
 
-两级门禁不能合并：
+## 3. 懒加载触发条件
 
-1. change archive：tasks 完成、证据可复核、traceability 一致、validate 通过。
-2. Stage exit：所有必需 changes 归档、Stage AC 有证据、报告完成、文档同步、本人确认。
+建 Stage brief（Stage-lite）——至少满足一条：
 
-人工确认每个 Stage 只有两次：开始（G0）与退出（E）。其余门是**机械门**：脚本判定，结论写进 `status.json`，没有记录就是没通过。
+- 一次交付需要 ≥2 个 change；
+- 跨域或跨能力，或新增安全、数据、公共 API 边界；
+- 跨会话或跨周，范围与 AC 放不进一次对话；
+- 用户要求建 Stage。
 
-一个 Stage 有两个以上 change 时，change map 决定“什么时候做、能并行到什么程度”：
+边界判定：已有 capability 内新增端点，沿用现有鉴权与数据语义、不改对外契约的，不算新的安全/数据/公共 API 边界；对外新契约、新鉴权或授权路径、新数据语义、schema 迁移才算。仍拿不准时先走轻车道，把问题写进 `proposal.md`。
 
-- 依赖边只表示可以开始；wave 是人工分批，分批依据（环境、合并冲突、是否需要串行联调）写在 map 里；
-- 每个 wave 有一道门；门在 `status.json` 的 `gates` 有 pass 记录才算通过；
-- 共享目录、共享清单和 capability 各有唯一**主写 change**（不是人），其他 change 只提补丁；
-- 归档顺序由 map 决定，同一 capability 串行归档。
+建迷你 change map——至少满足一条：
 
-## 3. 流程档位
+- 两个在途 change 写同一目录或同一 capability；
+- change 要并行执行（多个 agent 或 worktree）；
+- 一个 change 必须等另一个。
 
-| 档位 | 适用 | 最小治理 |
-| --- | --- | --- |
-| 轻 | 原型、内部工具 | `AGENTS.md` + `openspec/config.yaml` + change + 机械判级脚本；不建 Stage |
-| 中（默认） | 需要 Stage 层的产品 | 轻 + Stage 0 基线 + 当前 Stage brief + traceability + `status.json` + 全部治理脚本 |
-| 重 | 安全/合规、生产基础设施 | 中 + 更严格的证据分层、环境/数据授权表、报告路径 |
+没有 map 时的默认规则：写同一 capability 的 change 串行归档，两次归档之间跑 `openspec validate <change-name> --strict`。
 
-默认中档。不要一开始复制大型项目的全部 Stage。
+## 4. 确认点
 
-**单人开发档位（solo）是默认运作方式**，三档都不要求：
+确认按风险触发，不按车道触发；其余流程不中断。
 
-- 负责人、评审人、签字人或审批记录；
-- 期限、SLA 到期动作、在途上限（WIP）；
-- CI run id、开发环境授权信封。
+| 触发 | 怎么做 |
+| --- | --- |
+| 红线：生产/预发、真实数据或凭据、公网暴露、关闭鉴权、`GRANT`/`REVOKE`、新基础设施、不可逆 | 每次都停；先用 `check_env_level.py` 判级，脚本不构成授权 |
+| 已确认的范围、AC 或车道发生变化 | 停下重新确认 |
+| Stage-lite 开始（G0） | 给出 brief，等确认 |
+| Stage-lite 退出（E） | 给出带证据的 AC 表，等确认 |
+| 归档 | 归档前问一次；用户已说“实现并归档”则不问 |
 
-仍然硬性保留：红线永远 L2 并逐次确认（§7.1）、判级由脚本机械执行、状态单一真源（§10）、证据基线 commit + 干净工作树、不自动批准/归档/commit/宣布退出、不为通过门禁删断言或扩大 skip、删除面与新建面不同 change、上游契约 `UNSPECIFIED` 必须有 `successor_change`、下游不得以“上游 change 已归档”为启动前置。
-
-## 4. Stage 生命周期
-
-`draft → approved → in_progress → partial → exited`
-
-- **draft**：范围/AC 可讨论，不能据此实施。
-- **approved**：本人确认范围、AC、非目标、资源和退出条件。
-- **in_progress**：按 change 推进；未完成项保留。
-- **partial**：部分交付，必须写清未完成项和影响。
-- **exited**：退出条件有证据满足；不是“目录存在”或“代码写完”。
-
-状态只写在 `docs/stages/<stage>/status.json` 的 `state` 字段；改完状态后运行 `--sync` 重新生成文档里的状态块（§10、§11）。不在 brief、README 或报告里另写一份状态。
-
-Stage brief 必须写：
-
-- 目的、交付、明确不交付；
-- 前置条件和未满足时的处理；
-- 上游契约及其状态（`UNSPECIFIED` 时写 `successor_change`）；
-- 可编号 AC（如 `S1-AC-01`）；
-- change 清单（依赖、wave 与归属见 change map）；
-- 安全/数据/证据要求；
-- 退出条件和开放决策。
-
-Stage brief 不写行为细节；行为放 change 的 delta specs。
+用户请求本身要求实现时就是计划确认（“实现 X”“修 Y”）。只要求规划、调查或评审时，给出计划后等确认：产物存在不等于实施授权。
 
 ## 5. OpenSpec change 生命周期
 
-1. **分类**：行为变化走 change；行为不变走 Fast Track；新模块/跨域/新边界走 Stage。
+1. **分类**：按 §2 选车道，一句话说清为什么。
 2. **命名**：OpenSpec 不校验 change 目录名，创建前先按约定命名：
 
    | 类型 | 目录名 | 例子 |
    | --- | --- | --- |
-   | 能力/行为 change | `<领域>-<对象>`，kebab-case，**不带 Stage 前缀** | `quality-item-catalog`、`remote-quality-execution` |
-   | 只属于某个 Stage、不产生 capability 的支撑 change（环境、工具、纯治理） | `stage-<n>-<用途>` | `stage-1-dev-environment` |
+   | 能力/行为 change | `<领域>-<对象>`，kebab-case | `quality-item-catalog`、`remote-quality-execution` |
+   | 不产生 capability 的支撑 change（环境、工具、纯治理） | `<领域>-<用途>` | `dev-environment-bootstrap` |
    | 只做删除的 change | `<领域>-<对象>-cleanup` | `legacy-import-cleanup` |
 
-   名字描述行为边界，不写类名、文件路径、AC 编号；Stage 归属写在 Stage brief 变更清单、traceability 和路线图里，不编码进目录名，否则跨 Stage 修复后名字会说谎。change 名与 capability 名可以相同或不同，但要在 `proposal.md`/`traceability.md` 说明映射。已存在的 change 不为了统一而重命名，会断掉引用；新约定只用于新建 change。删除面与新建面不写进同一个 change。
+   名字描述行为边界，不写类名、文件路径、AC 编号。change 名与 capability 名可以相同或不同，但要在 `proposal.md` 说明映射。已存在的 change 不为了统一而重命名，会断掉引用。删除面与新建面不写进同一个 change。
 
 3. **创建**：
 
@@ -96,42 +72,44 @@ Stage brief 不写行为细节；行为放 change 的 delta specs。
 openspec new change <change-name>
 openspec instructions proposal --change <change-name>
 openspec instructions specs --change <change-name>
-openspec instructions design --change <change-name>
 openspec instructions tasks --change <change-name>
+openspec instructions design --change <change-name>   # 只在有跨切面决策时
 ```
 
 4. **写 artifacts**：
 
-- `proposal.md`：为什么现在做、改什么、不做什么、capabilities、影响；
-- `specs/<capability>/spec.md`：ADDED/MODIFIED/REMOVED Requirements；每条 requirement 至少一个 WHEN/THEN scenario；
-- `design.md`：只在有跨切面/数据/接口/迁移决策时写；
-- `tasks.md`：可独立验证的任务，每条写验证方式；不写负责人、期限或 SLA；
-- `traceability.md`：Stage AC → requirement/scenario → 计划证据。
+- `proposal.md`：五行就够——改什么、不做什么、关键约束、一行可验证的验收、capability；“为什么现在做”和影响不明显时再补；OpenSpec 2.1.0 不校验 proposal 的小节，模板标题可省；空的小节直接删掉，不写 N/A；
+- `specs/<capability>/spec.md`：ADDED/MODIFIED/REMOVED Requirements；每条 requirement 用 SHALL/MUST，至少一个 WHEN/THEN scenario；主规格已写明行为时用 `skip_specs: true` 并写理由；
+- `tasks.md`：按依赖顺序的可独立验证任务，每条写验证方式；五条以内放一个 `##` 组，编号 `- [ ] 1.1 …`；不写负责人、期限或 SLA；
+- `design.md`：只在有跨切面/数据/接口/依赖/迁移决策时写。
 
-5. **确认**：本人确认后才能实施；“artifacts 存在”不是实施授权，也不需要评审人或签字。
-6. **实施**：按 tasks 依赖顺序，并遵守 change map 的 wave 门；上一 wave 的门在 `status.json` 没有 pass 记录时不开始下一批。只有验证通过才勾选 task。
+不产出：追溯矩阵、状态文件、波次门、每个 change 的证据目录（真实数据 AC 需要时除外）。Stage-lite 的 AC → change → 证据写在 brief 的 AC 表。
+
+5. **计划检查**：几行说明车道、产物、不做什么、开放问题、`openspec validate <change-name> --strict` 结果；请求已授权实现则直接继续。
+6. **实施**：按 tasks 依赖顺序；验证通过才勾选；覆盖成功、无效输入和关键拒绝路径；真实数据、合成夹具、本地测试分开；不删断言、不扩大 skip；有迷你 map 时只写自己负责的目录，共享文件交给主写 change；实现暴露规格冲突时停下改规格。
 7. **归档**：
 
 ```bash
-openspec validate --all --strict
+openspec validate <change-name> --strict
 openspec status --change <change-name>
-python3 scripts/governance/run_all.py --stage <stage>
 openspec archive <change-name>
 ```
 
-归档前确认 tasks、证据、traceability、真实/合成数据边界；归档后更新 `status.json` 的 `changes`、对应 gate 和 `evidence_baseline.commit_sha`，再 `--sync`。归档不等于 Stage 退出。
+归档只验当前 change；`openspec validate --all --strict` 留给 Stage-lite 退出（E）与定期全量体检。
 
-## 6. AC 追溯
+归档前确认：tasks 完成或写明延后理由；证据是真实命令输出，真实数据 AC 有证据或标 `not passed`；主规格更新一致；Stage-lite 的 AC 行有证据；写同一 capability 的另一个 change 已归档或本 change 等待。归档前问一次（已授权则不问）。归档不等于交付退出。
 
-- Stage AC 编号只在本 Stage 使用，不写进长期 capability 名称。
-- 每条 AC 至少映射到一个 requirement/scenario，或明确标记“未覆盖/延后”。
-- 证据分层：静态/契约、单元、集成、真实数据、文档。
-- 没有证据的 AC 只能标 `planned` 或 `not passed`，不能标 `verified`。
-- 归档时 traceability 必须能回答：哪条 AC、哪个行为、哪次验证、什么环境。
+## 6. Stage-lite 生命周期
+
+一页 brief（模板 `docs/workflow/templates/stage-brief.md`）写：目的、交付与不交付、变更清单、AC 表（编号 | 验收条件 | 承载 change | 证据）、开放决策、退出条件、确认记录。
+
+1. **G0**：给出 brief，等确认后开始。
+2. **推进**：每个 change 按 §5 走；归档时把证据填进 AC 表对应行。
+3. **E**：先跑 `openspec validate --all --strict`；必需 change 已归档、每条 AC 有证据或标 `not passed`、本人确认；在 brief 记一行 `E: confirmed <date>`。不生成 Stage 报告，除非用户要求。
 
 ## 7. 安全与数据门禁
 
-认证/授权、真实数据、秘密、未签核阈值与生产操作的硬约束见 `AGENTS.md` §7，这里不重复。证据分层与“无证据不得标 verified”见本文件 §6。
+认证/授权、真实数据、秘密、未签核阈值与生产操作的硬约束见 `AGENTS.md` §6，这里不重复。
 
 ### 7.1 服务启停分级（唯一真源）
 
@@ -144,12 +122,12 @@ python3 scripts/governance/check_env_level.py --command "<命令>" --env dev --t
 
 | 级别 | 适用 | 前置条件 | 确认与事后 |
 | --- | --- | --- | --- |
-| L1 直接执行 | 本地进程/容器，dev/test 环境，合成数据，无真实凭据，不对外暴露，未命中任何红线 | 只绑 localhost；合成数据；用完即拆；不得作为真实数据验收证据 | 无需确认；需要留痕时把命令、时间、退出码记在 task 备注或 change 的 `evidence/` |
-| L2 逐次确认 | 生产/预发、真实数据或真实凭据、权限或基础设施变更、不可逆操作、公网暴露、关闭鉴权、`GRANT`/`REVOKE` | 先停止并说明目的/环境/数据/影响面 | 每次重新请求确认；按批准范围执行；证据落 change 的 `evidence/` |
+| L1 直接执行 | 本地进程/容器，dev/test 环境，合成数据，无真实凭据，不对外暴露，未命中任何红线 | 只绑 localhost；合成数据；用完即拆；不得作为真实数据验收证据 | 无需确认；需要留痕时把命令、时间、退出码记在 task 备注；只有真实数据 AC 需要证据目录时才建 change 的 `evidence/` |
+| L2 逐次确认 | 生产/预发、真实数据或真实凭据、权限或基础设施变更、不可逆操作、公网暴露、关闭鉴权、`GRANT`/`REVOKE` | 先停止并说明目的/环境/数据/影响面 | 每次重新请求确认；按批准范围执行；证据记在 task 备注或 brief 的 AC 行，真实数据 AC 才建 change 的 `evidence/` |
 
 红线清单（命中任意一条即 L2）：生产或预发环境、真实数据或真实凭据、公网暴露、关闭鉴权、`GRANT`/`REVOKE`、新基础设施、不可逆操作。
 
-判定顺序：先查红线，命中即停并确认；未命中且环境为 dev/test、数据为合成即 L1。§8 的命令清单只表示命令形态，**不等于自动 L1**。分级只放宽本地启停，不放宽 change 实施授权、归档、Stage 退出或真实数据验收。
+判定顺序：先查红线，命中即停并确认；未命中且环境为 dev/test、数据为合成即 L1。§8 的命令清单只表示命令形态，**不等于自动 L1**。分级只放宽本地启停，不放宽 change 实施授权、归档、交付退出或真实数据验收。
 
 ## 8. 常用命令
 
@@ -174,12 +152,12 @@ python3 scripts/governance/check_env_level.py --command "<命令>" --env dev --t
 # OpenSpec
 openspec list
 openspec list --specs
-openspec validate --all --strict
+openspec validate <change-name> --strict
 openspec status --change <change-name>
 
-# 治理（一条命令）
-python3 scripts/governance/run_all.py --stage <stage>
-python3 scripts/governance/run_all.py --stage <stage> --gate <gate-id>
+# 环境判级
+python3 scripts/governance/check_env_level.py --command "<命令>"
+python3 scripts/governance/check_env_level.py --self-test
 ```
 
 ## 9. 常见错误
@@ -187,50 +165,17 @@ python3 scripts/governance/run_all.py --stage <stage> --gate <gate-id>
 | 错误 | 后果 | 正确做法 |
 | --- | --- | --- |
 | 把 Stage brief 写成行为规格 | 与 capability spec 双真源 | Stage 只写范围/AC/退出；行为放 change |
-| 用 `openspec archive` 代替 Stage 退出 | 把变更完成误读为阶段验收 | 两级门禁分开 |
-| 用 `openspec status` 判断已确认 | 未确认的变更被当成批准 | 确认记录放 Stage 报告或 `status.json` |
+| 用 `openspec archive` 代替交付退出 | 把变更完成误读为交付验收 | 两级分开 |
+| 用 `openspec status` 判断已确认 | 未确认的变更被当成批准 | 看 brief 的确认记录与用户对话 |
 | 复制旧模板或旧脚本 | 产生第二套流程 | 用 `openspec new change` + `instructions` |
-| 一个 change 塞整个 Stage | 无法独立验证/归档 | 按行为边界拆 change |
-| 把拓扑层当 wave | 并行度与真实约束不符，关键路径失控 | wave 由人按环境/冲突分批，并写分批依据 |
-| 并行 change 各自改 lockfile/聚合配置 | 合并冲突，构建长期红 | 共享清单由 change map 指定主写 change 在门内统一更新 |
-| 跳过 wave 门直接开下一个 change | 下游基于未稳定接口返工 | `status.json` 没有 pass 记录就不开始下一批 |
-| 在 brief/README 里另写一份阶段状态 | 两份状态互相漂移 | 状态只写 `status.json`，文档状态块用 `--sync` 生成 |
-| 手改状态块 | 与真源不一致，`--check-docs` 失败 | 改 `status.json` 后重新 `--sync` |
-| 为了让门通过删断言或扩大 skip | 门形同虚设 | 修实现或修规格，不改判定 |
+| 一个 change 塞整个交付 | 无法独立验证/归档 | 按行为边界拆 change |
+| 单个 change 也建 Stage 文档 | 流程成本高于收益 | 触发条件不成立就不建 |
+| 并行 change 各自改 lockfile/聚合配置 | 合并冲突，构建长期红 | 迷你 change map 指定主写 change 统一更新 |
+| 为了让检查通过删断言或扩大 skip | 检查形同虚设 | 修实现或修规格，不改判定 |
 | 用合成数据证明真实数据 | 证据造假 | 合成夹具只做自动化；真实验收另记 |
 | 未签核阈值直接判定合格 | 业务结论无依据 | 只输出技术结果或 `NOT_EVALUATED` |
 | 为了本地演示关闭鉴权 | 安全边界失效 | 用受控测试上下文，不对外暴露 |
 
-## 10. 状态真源与证据基线
+## 10. 治理脚本
 
-`docs/stages/<stage>/status.json`（schema `stage-status.v1`）是阶段状态的唯一真源，内容包括：
-
-- `state` 与生命周期状态；
-- `gates`：每道门的 id、类型（machine/human）、结论与证据位置；
-- `upstream_contracts`：上游 capability 的契约状态，`UNSPECIFIED` 必须带 `successor_change`；
-- `changes`：本 Stage 的 change 及其归档状态；
-- `deviations`：偏差、影响与补救；
-- `deferred`：延后项，必须写 `successor_change`；
-- `decisions`：已决决策与理由；
-- `evidence_baseline`：`commit_sha` 与 `clean_tree`；
-- `generated_targets`：需要注入状态块的文档。
-
-文档里的状态块由脚本生成，标记为 `<!-- BEGIN STATUS.GENERATED (<stage>) -->` … `<!-- END STATUS.GENERATED (<stage>) -->`，**不手写**。
-
-证据基线要求：
-
-- `evidence_baseline.commit_sha` 指向产生当前证据的提交；
-- 工作树干净（`git status --porcelain` 为空）；
-- 不要求 `ci_run_id`；没有 CI 就不写。
-
-## 11. 治理脚本（一条命令）
-
-```bash
-python3 scripts/governance/run_all.py --stage <stage> [--gate <gate-id>] [--strict]
-```
-
-它依次执行：机械判级自测、状态真源自测、状态真源校验（可带 `--gate`）、生成并同步状态文档、文档一致性复检。
-
-- 工具自检失败是硬失败；
-- 仓库现状的发现默认只报告；`--strict` 或 `CI=true` 时升格为失败；
-- 常用单项命令见 `scripts/governance/README.md`。
+只保留环境判级 `scripts/governance/check_env_level.py`，用法与退出码见 `scripts/governance/README.md`。没有状态生成器、状态校验器或门禁运行器。

@@ -1,6 +1,6 @@
 ---
 name: stage-project-bootstrap
-description: Audit and repair an existing, already-governed Stage + OpenSpec repository so Stage documents, OpenSpec, agent rules and commands agree. Use when governance exists but is stale or inconsistent, deprecated OpenSpec workflows are still referenced, or docs/commands have drifted. Do not use to create a new governance layer (use stage-openspec-init) or for ordinary feature implementation. 中文触发：审计或修复已有 Stage 与 OpenSpec 治理、清理旧模板或脚本引用、对齐文档命令和状态。
+description: Audit and repair an existing, already-governed Stage + OpenSpec repository so Stage documents, OpenSpec, agent rules and commands agree, or migrate an older status-file and wave-gate layer to the lazy Stage-lite model. Use when governance exists but is stale or inconsistent, deprecated OpenSpec workflows are still referenced, or docs/commands have drifted. Do not use to create a new governance layer (use stage-openspec-init) or for ordinary feature implementation. 中文触发：审计或修复已有 Stage 与 OpenSpec 治理、清理旧模板或脚本引用、对齐文档命令和状态、把旧的状态文件与波次门迁移成懒加载 Stage-lite。
 ---
 
 # Project Bootstrap
@@ -18,17 +18,17 @@ Audit the repository first, then propose a minimal repair diff. This skill repai
 
 ## Guardrails
 
-- Read the repository rules before changing anything: `AGENTS.md`, `CLAUDE.md`, `docs/workflow/RUNBOOK.md`, `docs/architecture.md`, Stage briefs, `docs/stages/<stage>/status.json`, `openspec/config.yaml`.
+- Read the repository rules before changing anything: `AGENTS.md`, `CLAUDE.md`, `docs/workflow/RUNBOOK.md`, `docs/architecture.md`, Stage briefs, `openspec/config.yaml`.
 - Treat `AGENTS.md` and archived OpenSpec specs as the rule source. This skill is an operator, not a second source of truth.
-- If `AGENTS.md`, `docs/workflow/RUNBOOK.md`, or `openspec/config.yaml` are absent, do not create them here; hand off to `stage-openspec-init`. A light profile that intentionally has no Stage briefs is not a missing governance layer.
+- If `AGENTS.md`, `docs/workflow/RUNBOOK.md`, or `openspec/config.yaml` are absent, do not create them here; hand off to `stage-openspec-init`. A lite profile that intentionally has no Stage briefs is not a missing governance layer.
 - Do not overwrite existing user work. Check `git status`; if unrelated changes exist, stop and report them.
 - Do not read, copy or write secrets, `.env` values, tokens, real customer data or unredacted samples.
 - Do not run Docker, databases, Workers, deployments or production commands. If `scripts/governance/check_env_level.py` exists, classify with it first; a red line is always L2 and stops for confirmation.
 - Do not auto-commit, auto-archive, auto-approve a Stage, or claim production readiness.
 - Use the official OpenSpec CLI; never recreate `openspec/templates/` or a local wrapper script.
-- Do not install or upgrade Node.js/OpenSpec. If `openspec` is missing or not 2.1.0, stop and point to `../stage-openspec-init/references/toolchain.md`.
-- Stage state has one source: `docs/stages/<stage>/status.json`. Never hand-edit a generated status block and never add a second status list; fix the source, then run `python3 scripts/governance/generate_status_docs.py --stage <stage> --sync`.
+- Do not install or upgrade Node.js/OpenSpec. If `openspec` is missing, stop and point to `../stage-openspec-init/references/toolchain.md`. If the version is not 2.1.0, record the actual version and continue as long as the commands behave as documented.
 - Do not reintroduce owner, reviewer, signer, deadline, SLA, WIP-limit, CI-run-id or authorization-envelope requirements. If the repository still has them, report them as drift and remove them after confirmation.
+- Deleting files (status sources, generated blocks, traceability matrices, gate scripts) requires explicit confirmation and a diff summary. Never silently drop an open decision or an unverified acceptance condition while migrating.
 
 ## Workflow
 
@@ -40,10 +40,9 @@ Read, in order:
 2. `docs/workflow/RUNBOOK.md`
 3. `docs/architecture.md` (target design, not implemented state)
 4. `docs/stages/*.md`
-5. `docs/stages/<stage>/status.json` and the status blocks in its `generated_targets`
-6. `scripts/governance/` and `docs/workflow/templates/`, when present
-7. `openspec/config.yaml`, `openspec/specs/`, `openspec/changes/`
-8. `README.md`, build/test configuration, `git status --short --branch`, and `openspec --version`.
+5. `scripts/governance/` and `docs/workflow/templates/`, when present
+6. `openspec/config.yaml`, `openspec/specs/`, `openspec/changes/`
+7. `README.md`, build/test configuration, `git status --short --branch`, and `openspec --version`.
 
 ### 2. Audit
 
@@ -51,16 +50,12 @@ Check and report:
 
 - Project identity: real project name, domain, current implementation state, and target design path.
 - Rule consistency: AGENTS/CLAUDE/RUNBOOK/README links and commands agree; no `{project-name}` placeholders.
-- Solo posture: no rule or template asks for an owner, reviewer, signer, deadline, SLA, WIP limit, CI run id or authorization envelope; human confirmation appears only at `G0` and `E`.
-- OpenSpec: `openspec --version` is 2.1.0; config schema and context exist; `openspec list --specs` and `openspec status --change` are coherent; no deprecated template-copy flow.
-- Stage coverage: if the project uses the Stage layer, a Stage 0 baseline and current Stage brief exist with scope, AC, out-of-scope, exit conditions and open decisions; a light profile may intentionally omit Stage docs.
-- Stage status source: for each Stage that keeps status, `docs/stages/<stage>/status.json` exists, `schema_version` is `stage-status.v1`, `stage` equals the directory name, every `generated_targets` file has exactly one marker pair, and the block matches the source byte for byte (`verify_stage_status.py --stage <stage> --check-docs`). A hand-written status block or a second status list is drift.
-- Evidence baseline: `evidence_baseline.commit_sha` is bound to a real commit and `clean_tree` matches `git status --porcelain`; `ci_run_id` is optional and must not be invented.
-- Governance scripts: when the profile includes them, `scripts/governance/` has the four scripts, each `--self-test` passes, and `run_all.py --stage <stage>` reports zero repository errors.
+- Lanes: the repository documents Fast Track, light-change and Stage-lite, and confirmations are triggered by risk, not by lane.
+- Lazy triggers: Stage documents exist only when a trigger fired; a single-change delivery has no brief; a change map exists only for overlap or parallelism.
+- Legacy governance: any `status.json`, `STATUS.GENERATED` marker block, traceability matrix, wave gate, or status/gate script is listed as a migration candidate, never auto-deleted.
+- Solo posture: no rule or template asks for an owner, reviewer, signer, deadline, SLA, WIP limit, CI run id or authorization envelope.
+- OpenSpec: version recorded; config schema and context exist; `openspec list --specs` and `openspec status --change` are coherent; no deprecated template-copy flow.
 - Environment classification: L1/L2 rules are documented and `check_env_level.py` is the mechanical judge; red lines (production/pre-production, real data or credentials, public exposure, disabled auth, `GRANT`/`REVOKE`, new infrastructure, irreversible) are L2.
-- Change map: when the current Stage plans two or more changes, `docs/stages/stage-<N>-*-change-map.md` exists; its table names every planned change once, each row has a wave and `depends_on`, the graph matches the table, capability paths do not collide inside a wave, and every wave marked passed has a `pass` gate record in `status.json`. A single-change Stage that defers dependencies to the brief is not a defect.
-- Traceability: Stage AC map to change requirements/scenarios or are explicitly deferred.
-- Upstream/downstream: an `UNSPECIFIED` upstream contract has a `successor_change`; no downstream Stage requires an upstream archive before starting.
 - Deletion hygiene: a deletion-only change (`*-cleanup`) is separate from the creation change.
 - Safety: no default Principal, `AUTH_DISABLED`, fake health/ready, synthetic data presented as real, or secret material.
 - Repository hygiene: no stale paths, dead scripts, duplicate workflow documents, or undocumented generated files.
@@ -69,12 +64,11 @@ Output a compact table: `area | finding | severity | proposed action`.
 
 ### 3. Choose the smallest intervention
 
-- If the repository already has a coherent workflow, do not rewrite it; report “no change” and list residual gaps.
-- If the governance layer is missing (`AGENTS.md`, `RUNBOOK.md`, or `openspec/config.yaml`), stop and recommend `stage-openspec-init`; do not create it here. Missing Stage 0 alone is not a defect in a light-profile project.
-- If `openspec` is missing or not 2.1.0, stop and hand off to `../stage-openspec-init/references/toolchain.md`; do not install it from this skill.
+- If the repository already has a coherent workflow, do not rewrite it; report "no change" and list residual gaps.
+- If the governance layer is missing (`AGENTS.md`, `RUNBOOK.md`, or `openspec/config.yaml`), stop and recommend `stage-openspec-init`; do not create it here. Missing Stage documents alone is not a defect.
+- If `openspec` is missing, stop and hand off to `../stage-openspec-init/references/toolchain.md`; do not install it from this skill.
 - If only links/commands are stale, fix those first.
-- If status drifted, fix `docs/stages/<stage>/status.json` and regenerate the blocks; never patch a generated block.
-- If Stage 0 or the current Stage brief exists but is stale, update it with evidence; do not rewrite history.
+- If a Stage brief is stale, update it with evidence; do not rewrite history.
 - If OpenSpec has an active change, do not create another just to fill the folder.
 - Do not create future Stage documents in bulk.
 
@@ -94,19 +88,31 @@ Ask for confirmation before deleting files or overwriting non-generated content.
 
 Repair only artifacts that already exist; if an item is missing, do not create it here — hand off to `stage-openspec-init`.
 
-1. `AGENTS.md`: stale identity, current state, links, Stage/change rules or commands; remove role, deadline, SLA, WIP or envelope requirements that contradict the solo posture.
+1. `AGENTS.md`: stale identity, links, lane rules or commands; remove role, deadline, SLA, WIP or envelope requirements that contradict the solo posture.
 2. `CLAUDE.md`: stale pointer; keep it thin and do not duplicate rules.
-3. `docs/workflow/RUNBOOK.md` and templates: stale lifecycle, gates, commands or links.
-4. `docs/stages/<stage>/status.json`: stale gates, deviations, deferred items, decisions or evidence baseline. Regenerate every block afterwards with `generate_status_docs.py --stage <stage> --sync`.
-5. `docs/stages/stage-0-baseline.md`: stale facts or status drift.
-6. Current Stage brief: stale scope, AC, evidence or open decisions.
-7. Current Stage change map: stale membership, missing wave or `depends_on`, ownership collision, gate marked passed without a record in `status.json`. Add the row for an existing active change before creating a new one.
-8. `openspec/config.yaml`: stale artifact rules or guidance.
-9. Existing active change: missing/stale `traceability.md`, task status or artifact links; do not create a new change just to fill the folder.
+3. `docs/workflow/RUNBOOK.md` and templates: stale lifecycle, confirmations, commands or links.
+4. Current Stage brief: stale scope, AC, evidence or open decisions; keep it to one page.
+5. Current Stage change map: stale membership, missing `depends_on`, ownership collision. Add the row for an existing active change before creating a new one.
+6. `openspec/config.yaml`: stale artifact rules or guidance.
+7. Existing active change: stale task status or artifact links; do not create a new change just to fill the folder.
 
-`scripts/governance/` is repaired only when it already exists. If it is missing or a profile requires it, hand off to `stage-openspec-init`; do not copy scripts from this skill as a repair.
+`scripts/governance/` is repaired only when it already exists. If it is missing, hand off to `stage-openspec-init`; do not copy scripts from this skill as a repair.
 
-### 6. Verify
+### 6. Migrating an older governance layer
+
+When the audit finds status files, generated status blocks, traceability matrices or gate scripts, migrate in this order and show the diff before each deletion:
+
+1. **Inventory**: `docs/stages/<stage>/status.json`, every `<!-- BEGIN STATUS.GENERATED … -->` block, `docs/workflow/templates/traceability.md` and `upstream-contract-freeze.md`, `scripts/governance/{generate_status_docs.py,verify_stage_status.py,run_all.py}`, wave and per-wave gate sections in change maps, per-change `evidence/` folders.
+2. **Fold state into the brief**: `state` → the confirmation record; `gates` → the G0/E lines; `deviations`, `deferred`, `decisions`, undecided `upstream_contracts` → §5 open decisions, each naming the change that will settle it; `changes` archive status → OpenSpec itself; `evidence_baseline` → dropped.
+3. **Fold traceability into the AC table**: every AC row gets its carrying change and its evidence; an AC without evidence stays `planned` or `not passed`, never `verified`.
+4. **Compress the change map**: keep the change list with `depends_on`, owned directories, archive order and shared-file owners; delete waves, per-wave gates, diagrams, agent prompt packs and plan changelogs. If nothing overlaps and nothing runs in parallel, delete the map and keep the brief's change list.
+5. **Delete** the status files, the marker blocks and their content, the traceability matrices, the contract-freeze template and the three scripts; keep `check_env_level.py` and its README.
+6. **Update references** in `AGENTS.md`, `RUNBOOK.md`, `README.md`, `openspec/config.yaml` and any active change, then run `openspec validate --all --strict`.
+7. **Report** what was removed, which open decisions remain, and which acceptance conditions are still unverified.
+
+An active, unarchived change keeps its artifacts; remove its `traceability.md` only after its AC rows live in the brief.
+
+### 7. Verify
 
 Run and record:
 
@@ -114,25 +120,18 @@ Run and record:
 openspec validate --all --strict
 openspec status --change <change-name>
 git diff --check
-```
-
-When `scripts/governance/` exists, also run:
-
-```bash
 python3 scripts/governance/check_env_level.py --self-test
-python3 scripts/governance/generate_status_docs.py --stage <stage> --sync
-python3 scripts/governance/run_all.py --stage <stage>
-python3 scripts/governance/verify_stage_status.py --stage <stage> --check-docs
+grep -RIn --exclude-dir=.git --exclude-dir=node_modules -e 'STATUS.GENERATED' -e 'status.json' -e 'run_all.py' -e 'verify_stage_status' -e 'generate_status_docs' -e 'traceability' AGENTS.md CLAUDE.md README.md docs openspec scripts 2>/dev/null || true
 ```
 
-Also check links, placeholders, deprecated references and leftover scripts. Do not report success if validation fails; report the exact failure. A `--gate` run that fails only on `BASELINE_DIRTY_TREE` while the repair is uncommitted is expected; report it instead of hiding it.
+The last command must return nothing after a migration. Also check links, placeholders and deprecated references. Do not report success if validation fails; report the exact failure.
 
-### 7. Hand off
+### 8. Hand off
 
 Return:
 
 - what changed and why;
-- evidence (commands/results), including `run_all.py` self-checks and repository error count when the governance scripts exist;
+- evidence (commands/results);
 - what remains open;
 - the next decision the user must make;
 - if the governance layer is missing, the handoff to `stage-openspec-init`.

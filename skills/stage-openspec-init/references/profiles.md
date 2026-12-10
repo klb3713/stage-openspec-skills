@@ -1,82 +1,66 @@
-# Profiles
+# 档位（profiles）
 
-`stage-openspec-init` uses three profiles. They differ only in **how much governance is generated**, not in who has to approve anything: the solo profile is the default, and no profile asks for an owner, reviewer, signer, deadline, SLA, WIP limit, CI run id or authorization envelope.
+档位只决定初始化时生成多少治理文件。两者都按单人开发运作：不要求负责人、评审人、签字人、期限、SLA 到期动作、在途上限（WIP）、CI run id 或开发环境授权信封。
 
-Pick the smallest profile that matches the real risk; do not default to heavy.
+## lite（默认）
 
-Every profile keeps the same hard rules: red lines always need explicit confirmation, classification is mechanical, Stage state has one source, and nothing is auto-approved, auto-archived, auto-committed or self-declared as exited.
+适用：任何仓库。治理只包含每次改动都会用到的东西。
 
-## Light
+| 路径 | 来源 | 说明 |
+| --- | --- | --- |
+| `openspec/config.yaml` | `assets/openspec.config.yaml` | schema、上下文、artifact 规则、apply/archive 指引 |
+| `AGENTS.md` | `assets/AGENTS.template.md` | 真源、车道、硬约束、安全、禁止 |
+| `CLAUDE.md` | 指向 `AGENTS.md` 的相对软链接 | 软链接失败时用 `assets/CLAUDE.template.md` |
+| `docs/workflow/RUNBOOK.md` | `assets/RUNBOOK.template.md` | 车道、懒加载触发条件、确认点、生命周期、命令 |
+| `docs/workflow/templates/stage-brief.md` | `assets/stage-brief.template.md` | 触发条件出现时才用 |
+| `docs/workflow/templates/change-map.md` | `assets/change-map.template.md` | 触发条件出现时才用 |
+| `scripts/governance/check_env_level.py` + `README.md` | `assets/governance/` | 环境判级 |
 
-Use when:
+不生成：Stage 文档、阶段状态文件、生成的状态块、追溯矩阵、门禁运行器；第一个 change 只在用户点名第一个切片并要求时才建。
 
-- prototype, internal tool, hackathon;
-- no production data, no external users, no regulated boundary;
-- the main need is a repeatable change workflow.
+## heavy
 
-Generate:
+适用：安全/合规、生产基础设施，或用户明确要求 Stage 层。
 
-```text
+在 lite 之上增加：
+
+- `docs/architecture.md` 草案：记录访谈得到的组件与约束，未知项写开放问题；
+- 第一个切片的 Stage brief（一页）：含环境/数据边界表，AC 表写明证据层（静态/契约、单元、集成、真实数据、文档）；
+- 迷你 change map：仅在两个在途 change 写同一目录或 capability、或要并行时；
+- 校验时跑 `python3 scripts/governance/check_env_level.py --self-test`，结果写进交接。
+
+仍然不生成：阶段状态文件、生成的状态块、追溯矩阵、门禁运行器。
+
+## 选档
+
+默认 lite。Stage 文档懒加载：触发条件出现时再补一页 brief，没有返工成本；一开始就生成全套文档，成本立刻发生。
+
+| 触发 | 动作 |
+| --- | --- |
+| 一次交付需要 ≥2 个 change | 建 Stage brief |
+| 跨域/跨能力，或新增安全、数据、公共 API 边界 | 建 Stage brief |
+| 跨会话或跨周 | 建 Stage brief |
+| 两个在途 change 写同一目录或 capability、要并行、一个等另一个 | 建迷你 change map |
+
+## 目录约定
+
+```
 AGENTS.md
-CLAUDE.md
-docs/workflow/RUNBOOK.md
-openspec/config.yaml
-openspec/changes/<first-change>/
-scripts/governance/check_env_level.py   (mechanical L1/L2 classification only)
-README.md (short workflow section)
+CLAUDE.md -> AGENTS.md
+docs/
+├── architecture.md            # 按需
+├── workflow/
+│   ├── RUNBOOK.md
+│   └── templates/
+│       ├── stage-brief.md
+│       └── change-map.md
+└── stages/                    # 按需，懒加载
+    └── stage-1-<slice>-brief.md
+openspec/
+├── config.yaml
+├── specs/
+└── changes/
+scripts/governance/
+├── README.md
+└── check_env_level.py
 ```
-
-Do not generate Stage 0/Stage 1 briefs, a status source or the status generator. The first change can reference a short "current goal" in the proposal.
-
-## Standard (default)
-
-Use when:
-
-- a real product that will grow over weeks;
-- several changes are likely;
-- real users or real data will appear at some point.
-
-Generate light plus:
-
-```text
-docs/architecture.md (draft if missing)
-docs/stages/stage-0-baseline.md
-docs/stages/stage-1-<slice>-brief.md
-docs/stages/stage-1-<slice>-change-map.md (when the Stage plans two or more changes)
-docs/stages/stage-0/status.json           (state source, schema stage-status.v1)
-docs/workflow/templates/stage-brief.md
-docs/workflow/templates/traceability.md
-docs/workflow/templates/change-map.md
-docs/workflow/templates/stage-status.json
-docs/workflow/templates/upstream-contract-freeze.md
-scripts/governance/check_env_level.py
-scripts/governance/verify_stage_status.py
-scripts/governance/generate_status_docs.py
-scripts/governance/run_all.py
-scripts/governance/README.md
-openspec/changes/<first-change>/traceability.md
-```
-
-The Stage brief defines scope/AC/exit; the change defines behavior; `status.json` holds the state. Do not duplicate requirements, and never hand-write a status block.
-
-## Heavy
-
-Use when:
-
-- security, compliance, payments, healthcare, government data, or production infrastructure;
-- evidence, audit trails or resource approvals are contractually required.
-
-Generate standard plus:
-
-- an environment/data authorization table in Stage 0 and the Stage brief (what may be touched, for what purpose, and what is out of bounds; it records boundaries, it is not a signature envelope);
-- stricter evidence layers (static/contract, unit, integration, real-data, manual review);
-- a report template or report path;
-- rollback/incident/unknown-result handling in design when relevant.
-
-Heavy adds evidence, not people: it still does not require an owner, reviewer or signer.
-
-Do not generate a fake report before evidence exists. Leave the report path as a planned artifact.
-
-## Rule of thumb
-
-If you cannot explain why heavy is needed in one sentence, use standard. If the project has no users and no production data, use light.

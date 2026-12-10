@@ -47,7 +47,7 @@ ls package-lock.json pnpm-lock.yaml yarn.lock 2>/dev/null || true
 | Not a git repository | Stop; ask whether to run `git init`. Do not create commits, remotes, or ignore rules automatically. |
 | OpenSpec 2.1.0 is available | Record the version and continue. |
 | OpenSpec is missing, Node >=22.20.0 is available | Choose one installation path below; ask before running it. |
-| OpenSpec is installed but not 2.1.0 | Stop. Do not auto-upgrade. Record the version, explain the mismatch, and ask whether to upgrade or use the existing version. |
+| OpenSpec is installed but not 2.1.0 | Do not auto-upgrade. Record the actual version, note the difference from the 2.1.0 target, and continue as long as the commands used behave as documented; stop only when a command's output contradicts the workflow. Pin 2.1.0 for any new install. |
 | Node is missing or older than 22.20.0 | Stop. Guide the user to install Node 22 LTS (official installer, nvm, or the team's package manager). Do not install Node unprompted. |
 | `openspec` was just installed but is not on `PATH` | Check `npm prefix -g`, restart the shell, or use the project-local command. Do not use `sudo` to work around PATH. |
 | Global install is denied (`EACCES`, sandbox, policy) | Use project-local installation; do not escalate with `sudo`. |
@@ -95,7 +95,7 @@ This downloads on demand and is not reproducible for a team. Use only for a one-
 ## 3. Verify and record
 
 ```bash
-openspec --version      # must print 2.1.0
+openspec --version      # record what it prints; 2.1.0 is the target for new installs
 openspec doctor         # root status; after init: ok
 ```
 
@@ -110,7 +110,7 @@ openspec validate --all --strict
 
 Record in the generated `AGENTS.md`/`RUNBOOK.md`/`README.md`:
 
-- OpenSpec 2.1.0;
+- the actual OpenSpec version (2.1.0 is the target for installs);
 - global or project-local installation;
 - the exact command prefix (`openspec`, `npx openspec`, or `pnpm exec openspec`);
 - the validation command `openspec validate --all --strict`.
@@ -143,7 +143,7 @@ Commit `openspec/config.yaml`, `openspec/specs/`, and `openspec/changes/`; do no
 |---|---|---|
 | `openspec: command not found` | `command -v openspec`, `npm prefix -g`, `echo "$PATH"` | Refresh PATH, or use `npx`/`pnpm exec`; do not assume installation succeeded. |
 | `EACCES` during global install | `npm prefix -g` | Use project-local install; do not use `sudo` unless the user explicitly accepts the risk. |
-| Wrong version | `openspec --version` | Stop; ask before upgrading. Pin `@fission-ai/openspec@2.1.0`. |
+| Wrong version | `openspec --version` | Record the actual version and note the difference; do not upgrade without approval. Pin `@fission-ai/openspec@2.1.0` for new installs. |
 | Node engine error | `node --version` | Install Node >=22.20.0; re-run detection. |
 | `init` would overwrite files | `git status`, `openspec/` contents | Do not overwrite; use `adopt` mode and inspect existing config. |
 | Registry/proxy failure | `npm config get registry` | Use the team's registry; do not switch to an untrusted mirror. |
@@ -153,7 +153,7 @@ Commit `openspec/config.yaml`, `openspec/specs/`, and `openspec/changes/`; do no
 
 - [ ] Current directory is a git repository; if not, `git init` was explicitly approved and no commit was made.
 - [ ] Node and npm versions detected and recorded.
-- [ ] OpenSpec 2.1.0 available and verified with `openspec --version`.
+- [ ] OpenSpec available and its version recorded with `openspec --version` (2.1.0 is the target for installs).
 - [ ] `openspec doctor` checked.
 - [ ] Installation method and command prefix recorded.
 - [ ] `openspec init` completed, or existing `openspec/` inspected without overwrite.

@@ -1,122 +1,30 @@
-# Governance tools (`scripts/governance/`)
+# 治理脚本
 
-Four stdlib-only Python scripts (Python 3.9+, no third-party imports, no network)
-that enforce the mechanical part of the solo governance profile: rules that are
-cheap and prevent real accidents. There is no authorization envelope, no owner,
-no signer, no deadline and no SLA. The scripts start no services, connect to no
-database, and change no product code.
+`scripts/governance/` 只保留一个脚本：环境分级。门禁和阶段状态不再由脚本维护。
 
-Copy this directory into a target repository at `scripts/governance/`. The
-repository root is resolved from the script location (two levels up) and can be
-overridden with `--root`. Stage documents are expected at
-`<docs-dir>/stages/<stage>/`, where `--docs-dir` defaults to `docs`.
+## check_env_level.py
 
-## One daily command
+判定当前操作属于 L1 还是 L2，返回退出码，不修改任何文件，也不批准任何操作。
 
 ```bash
-python3 scripts/governance/run_all.py --stage stage-1 --gate G1-M
-# exit 0: tool self-checks passed; repository findings are printed as FINDING
-# exit 1: a tool self-check failed, or findings were escalated with --strict / CI=true
+python3 scripts/governance/check_env_level.py --command "start local postgres" --env dev --target local --data synthetic
+python3 scripts/governance/check_env_level.py --command "apply schema migration on prod" --env prod --data real
+python3 scripts/governance/check_env_level.py --self-test
 ```
 
-`run_all.py` separates two kinds of result so that real drift in the repository
-is never reported as a broken tool:
+| 退出码 | 含义 | Agent 怎么做 |
+| --- | --- | --- |
+| 0 | L1（本地开发操作） | 可以继续，仍要遵守 `RUNBOOK.md` §7.1 |
+| 2 | L2（红线：生产、真实数据、凭据、对外暴露、关闭认证、GRANT/REVOKE、新增基础设施、不可逆） | 停止，说明理由，等用户明确批准 |
+| 3 | 参数或用法错误 | 修正命令后重跑。注意：argparse 自己的用法错误也返回 2，输出里没有 `[L2]` 行时按用法错误处理，不要当成红线 |
 
-| Kind | What it covers | Effect |
-|---|---|---|
-| Tool self-checks | classification self-test, status verifier self-test, status doc generation + sync, docs consistency recheck | hard failure (exit 1) |
-| Repository state | verification of `<docs-dir>/stages/<stage>/status.json` | printed as FINDING; escalated to failure only with `--strict` or `CI=true` |
+判定依据是操作本身，不是代码路径：只要操作会触碰真实数据、真实凭据、对外可访问的端点或不可逆动作，就按 L2 处理。脚本的输出是建议，用户批准才是授权。
 
-A repository ERROR is a governance finding. **Do not delete an assertion to make
-it pass.**
-
-## Enforced (errors) vs. reported (warnings)
-
-Errors, enforced by `verify_stage_status.py`:
-
-- `schema_version` must be `stage-status.v1`, and `stage` must match the directory name.
-- A `machine` gate must not be signed off by a person (`GATE_KIND`).
-- Every `deferred` item needs `id`, `what`, `successor_change`, and `status` must be `deferred`.
-- An `upstream_contracts` entry in state `UNSPECIFIED` needs a `successor_change`.
-- A `downstream` entry must not set `blocks_on_archive: true`.
-- With `--gate <id>`: the evidence baseline needs `commit_sha` and `git status --porcelain` must be empty.
-- With `--check-docs`: `STATUS.generated.md` and every status block in `generated_targets` must match `status.json` byte for byte.
-
-Warnings, reported and non-blocking unless `--strict` is given:
-
-- a gate marked `pass` with neither `evidence` nor `signer`;
-- a downstream stage that may start but declares no frozen interface contract.
-
-## Red lines always stop for confirmation
-
-`check_env_level.py` classifies a command before it runs. A red line is always
-L2 and exit code 2, which means stop and ask the user — the script never
-authorizes anything:
-
-```bash
-python3 scripts/governance/check_env_level.py \
-  --command "alembic upgrade head" --env dev-test \
-  --target "db.example.internal:3306/example" --data synthetic \
-  --emit-evidence docs/reports/governance/env-level.jsonl
-```
-
-Red lines: production or pre-production keywords, real data or credentials,
-public exposure, disabled authentication. Also L2: any environment outside
-`dev`/`test`/`dev-test`/`local`, any data other than `synthetic`, and any command
-containing `GRANT` or `REVOKE`. Everything else is L1 and may proceed.
-Exit codes: `0` = L0/L1, `2` = L2, `3` = configuration error. Run
-`--self-test` to see the built-in classification cases.
-
-## Scripts
-
-| Script | Purpose |
-|---|---|
-| `check_env_level.py` | mechanical command classification, L0/L1/L2 + reason, optional evidence line |
-| `verify_stage_status.py` | validates the status source of truth, the governance rules and generated-document consistency |
-| `generate_status_docs.py` | renders `STATUS.generated.md` and syncs the status block into `generated_targets` |
-| `run_all.py` | the one command above; runs both self-tests, verifies, generates and rechecks |
-
-Each script has a `--self-test` that exercises its own rules; run it to see the
-covered cases and the pass count.
-
-### `verify_stage_status.py`
-
-```bash
-python3 scripts/governance/verify_stage_status.py --stage stage-1
-python3 scripts/governance/verify_stage_status.py --stage stage-1 --check-docs --docs-only
-python3 scripts/governance/verify_stage_status.py --stage stage-1 --gate G1-M --strict --json
-python3 scripts/governance/verify_stage_status.py --self-test
-```
-
-`--docs-only` reports `DOC_*` errors only, for judging generated-output freshness
-in isolation; a full run also reports real repository drift. `--strict` turns
-warnings into failures. Exit codes: `0` no errors, `1` errors, `3` configuration
-error.
-
-### `generate_status_docs.py`
-
-```bash
-python3 scripts/governance/generate_status_docs.py --stage stage-1 --stdout
-python3 scripts/governance/generate_status_docs.py --stage stage-1 --sync
-```
-
-The source of truth is `<docs-dir>/stages/<stage>/status.json`. The products are
-`<docs-dir>/stages/<stage>/STATUS.generated.md` and the status block injected
-into every path in `generated_targets`, delimited by exactly:
+## 目录约定
 
 ```
-<!-- BEGIN STATUS.GENERATED (<stage>) -->
-...
-<!-- END STATUS.GENERATED (<stage>) -->
+scripts/governance/
+└── check_env_level.py
 ```
 
-`generated_targets` entries are repository-root relative paths. Each target must
-already contain the marker pair; a missing marker is an error, never a silent
-insert. Generated content depends only on `status.json` and contains no current
-date, so it can be compared byte for byte.
-
-## Not required by this profile
-
-Authorization envelopes and signatures, owner / reviewer / signer, deadline / SLA
-default actions, WIP time boxes, open-decision caps, mandatory `ci_run_id`, and
-`AUTH_*` checks are all out of scope.
+仓库里不需要状态生成器、状态校验器或门禁运行器。change 的完成度看 `openspec status --change <name>`，交付的验收证据写在 Stage brief 的 AC 表里。
