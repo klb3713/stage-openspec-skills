@@ -16,6 +16,15 @@
 | light-change（默认） | 一个能力、一个行为边界，没有重叠的在途 change，没有新的安全/数据边界 | `proposal.md` + delta spec（或 `skip_specs: true`）+ `tasks.md`；`design.md` 按需 | 归档前确认一次 |
 | Stage-lite | 一次交付需要 ≥2 个 change、跨域或跨能力、新增安全/数据/公共 API 边界、跨会话 | 一页 Stage brief + 每个 change 用 light 产物；迷你 change map 仅在重叠或并行时 | G0（brief）与 E（退出） |
 
+**自动判级顺序（逐条问，命中即停）：**
+
+1. 有可观察的行为变化吗？（API、权限、数据语义是否变化）没有 → Fast Track；行为等价的 bug 修复算「没有」。
+2. 触到认证/授权、公共 API、数据语义、schema 迁移或安全边界吗？触到 → 至少 light-change，不走 Fast Track。
+3. 命中任一条 → Stage-lite：一次交付需 ≥2 个 change；跨域或跨能力；新增第 2 步的边界；跨会话或跨周；用户要求建 Stage。
+4. 其余 → light-change。
+
+两个独立判断不要混进主判级：brief 只在第 3 步命中时建；change map 见 §3。停点按风险不按车道（见 §4）。判级结果写一行 `Lane: <车道> / Why: <命中条件>`。
+
 - **change**：一次可观察行为变化；归档后更新 `openspec/specs/`。
 - **Stage-lite**：一次交付的范围、AC 与退出条件，只有一页 brief。
 - 单个 change 不建 Stage；change 归档不等于交付退出。

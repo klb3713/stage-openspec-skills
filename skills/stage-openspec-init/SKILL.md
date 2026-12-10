@@ -48,6 +48,7 @@ Do not use for:
 - Generate Stage documents only when a trigger fires, and at most one first change when the user asks for it. Do not bulk-create future Stages.
 - Write repository documents in the project's primary language. Keep OpenSpec structural headings and SHALL/MUST in English.
 - Prefer additive edits. Deleting or replacing existing files requires explicit confirmation and a diff summary.
+- Stop and ask before continuing when: auth, data classification or a production boundary is unknown for a slice that needs it; the first slice is too large to demonstrate end to end; an existing open change conflicts with the proposed Stage; the directory is not a git repository and `git init` was not approved; Node is below 22.20.0; the agent cannot run shell commands or hand off the exact commands; the user asks to skip validation.
 
 ## Modes
 
@@ -171,19 +172,21 @@ python3 scripts/governance/check_env_level.py --self-test
 grep -RIn --exclude-dir=.git --exclude-dir=node_modules '{{' AGENTS.md CLAUDE.md README.md docs openspec 2>/dev/null || true
 ```
 
-Also check:
+Also check and record:
 
+- Node/npm and the OpenSpec version are recorded; the install method and command prefix are in the generated docs;
+- the directory is a git repository, or `git init` was explicitly approved and no commit was made;
 - no `{{` placeholders remain in generated files;
 - no `openspec/templates/` directory, no local OpenSpec wrapper script;
-- links resolve;
-- every requirement has at least one scenario;
+- links resolve; every requirement has at least one scenario;
 - no secrets, real customer data, fake evidence, or fake test results;
 - generated docs do not claim implementation or approval;
 - no generated document asks for an owner, reviewer, signer, deadline, SLA, WIP limit, CI run id or authorization envelope;
 - no generated file introduces a stage status file, a generated status block, a traceability matrix, or a gate runner;
-- when a Stage brief exists, every AC names the change that carries it, and evidence cells are empty or `planned`, never `verified`.
+- Stage documents exist only when a trigger fired, the brief fits one page, every AC names its carrying change, and evidence cells are empty or `planned`, never `verified`;
+- the user has seen the file list and validation results; remaining install/approval actions are in the handoff.
 
-If validation fails, report the exact failure. Do not call the initialization complete.
+Initialization is complete only when every item above passes. Otherwise report the exact failure as incomplete. This closes the **governance/planning skeleton**, not product delivery: implementing the first change, archiving it, and exiting a delivery are separate confirmations handled by `stage-change-workflow`.
 
 ### 7. Hand off
 
@@ -206,54 +209,9 @@ State clearly:
 - that a Stage brief, when generated, needs the user's G0 confirmation before implementation;
 - that implementing the first change needs separate authorization.
 
-## Definition of done (closed loop)
-
-Initialization is complete only when all of these are true:
-
-- Node and npm were detected and recorded; the OpenSpec version is recorded;
-- the directory is a git repository, or `git init` was explicitly approved and no commit was made;
-- the install method (global/project-local) and command prefix are recorded in the generated docs;
-- `openspec doctor`, `openspec list`, and `openspec list --specs` run without unexpected errors;
-- `openspec validate --all --strict` passes;
-- `check_env_level.py --self-test` passes;
-- generated docs have no unresolved placeholders, broken local links, fake evidence, or claims of implementation/approval;
-- Stage documents exist only when a trigger fired, and the brief fits one page;
-- `git diff --check` passes, and the user has seen the file list and validation results;
-- no generated file requires an owner, reviewer, signer, deadline, SLA, WIP limit, CI run id or authorization envelope;
-- remaining install/approval actions are explicitly listed in the handoff.
-
-If any item is missing, report the initialization as incomplete, not as done.
-
-This definition closes the **governance/planning skeleton**, not product delivery. Implementing the first change, archiving it, and exiting a delivery are separate confirmations handled by `stage-change-workflow`.
-
 ## Artifact rules
 
-- Stage brief (lazy): purpose, deliverables and non-deliverables, change list, AC table (`编号 | 验收条件 | 承载 change | 证据`), open decisions, three exit conditions, confirmation record. One page. No behavior requirements.
-- Mini change map (lazy): change list with `depends_on`, owned directories and archive order; shared files with an owning change; parallel hints. No status, no waves, no per-change gates.
-- Change proposal: five lines are enough — what changes, out of scope, key constraints, one verifiable acceptance sentence, capabilities; add why-now and impact only when they are not obvious. One page or less.
-- Delta specs: `## ADDED/MODIFIED/REMOVED Requirements`; one observable behavior per requirement; SHALL/MUST; at least one `#### Scenario` with WHEN/THEN.
-- `tasks.md`: independently verifiable checkbox tasks in dependency order; each states its verification; five or fewer tasks go under a single `##` group. No owner, deadline or SLA columns.
-- `design.md`: only for cross-cutting, data, interface, dependency or migration decisions.
-- No traceability matrix, no stage status file, no generated status block, no wave gates.
-- Do not put Stage AC IDs into long-lived capability names or requirement headings.
-- New capabilities need a `## Purpose` of at least 50 characters.
-- Zero delta is allowed only for behavior-preserving work, with `skip_specs: true` and a reason.
-- A deletion-only change is separate from a creation change (`*-cleanup`).
-- An undecided upstream contract is an open decision in the brief with the change that will settle it; a downstream delivery never requires an upstream archive before it may start.
-
-## Stop conditions
-
-Stop and ask before continuing when:
-
-- the repository has unrelated uncommitted changes;
-- auth, data classification, or production boundary is unknown for a slice that needs it;
-- the first slice is too large to demonstrate end to end;
-- an existing open change conflicts with the proposed Stage;
-- OpenSpec is missing, or the Node version is below 22.20.0;
-- the directory is not a git repository and the user has not approved `git init`;
-- the agent cannot run shell commands and cannot hand off the exact commands;
-- an install/upgrade would be global, require `sudo`, change the registry, or write outside the repository;
-- the user asks to skip validation, fabricate evidence, or auto-approve.
+Artifact shapes, naming and the lazy Stage documents follow the generated `AGENTS.md` and `docs/workflow/RUNBOOK.md`, plus `../stage-change-workflow/SKILL.md`. Two constraints the templates do not restate: a new capability needs a `## Purpose` of at least 50 characters; an undecided upstream contract stays an open decision in the brief naming the change that settles it, and a downstream delivery never requires an upstream archive to start.
 
 ## Assets
 
